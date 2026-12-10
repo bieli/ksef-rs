@@ -11,3 +11,6 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # Refs of this action are toolchain names (stable, 1.85), not versions.
+      - dependency-name: dtolnay/rust-toolchain

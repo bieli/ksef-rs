@@ -298,7 +298,7 @@ mod tests {
         assert_eq!(split_parts(&data, 1000).len(), 1);
         assert_eq!(split_parts(&data, 250).len(), 1);
         assert_eq!(split_parts(&data, 249).len(), 2);
-        assert!(split_parts(&[], 10).is_empty());
+        assert_eq!(split_parts(&[], 10), Vec::<&[u8]>::new());
         assert_eq!(split_parts(&data, 1).len(), 250);
     }
 

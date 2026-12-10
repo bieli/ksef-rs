@@ -340,7 +340,7 @@ mod tests {
     #[test]
     fn keeps_unknown_bodies() {
         let e = ApiError::from_response(502, "<html>bad gateway</html>", Some(Duration::from_secs(3)));
-        assert!(e.details.is_empty());
+        assert_eq!(e.details, []);
         assert_eq!(e.raw_body, "<html>bad gateway</html>");
         assert_eq!(e.retry_after, Some(Duration::from_secs(3)));
         assert_eq!(e.to_string(), "HTTP 502");

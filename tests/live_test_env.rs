@@ -44,7 +44,7 @@ async fn anonymous_endpoints() {
     assert!(keys.iter().any(|k| k.usage.contains(&ksef_rs::security::PublicKeyUsage::SymmetricKeyEncryption)));
     assert!(keys.iter().any(|k| k.usage.contains(&ksef_rs::security::PublicKeyUsage::KsefTokenEncryption)));
     let challenge = client.auth_challenge().await.unwrap();
-    assert!(!challenge.challenge.is_empty());
+    assert_ne!(challenge.challenge, "");
     assert!(challenge.timestamp_ms > 0);
 }
 

@@ -219,7 +219,7 @@ pub(crate) mod tests {
         let b = SymmetricKey::generate();
         let enc = a.encrypt(b"hello world, this is an invoice");
         // Wrong key yields garbage padding with overwhelming probability.
-        assert!(b.decrypt(&enc).map(|p| p != b"hello world, this is an invoice").unwrap_or(true));
+        assert!(!b.decrypt(&enc).is_ok_and(|p| p == b"hello world, this is an invoice"));
     }
 
     #[test]

@@ -354,7 +354,7 @@ mod tests {
         assert!(s(200).is_success());
         assert!(s(450).is_failure() && !s(210).is_failure() && !s(210).is_success());
         let parsed: StatusInfo = serde_json::from_str(r#"{"code":200,"description":"OK","details":null}"#).unwrap();
-        assert!(parsed.details.is_empty());
+        assert_eq!(parsed.details, Vec::<String>::new());
     }
 
     #[test]

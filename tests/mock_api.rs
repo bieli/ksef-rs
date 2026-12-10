@@ -23,6 +23,7 @@ use sha2::Sha256;
 use wiremock::matchers::{body_partial_json, header, method, path, query_param};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
+#[cfg(feature = "batch")]
 type Uploads = Arc<Mutex<Vec<(String, Vec<u8>)>>>;
 
 const CERT_PEM: &str = include_str!("fixtures/rsa_test_cert.pem");
@@ -555,7 +556,7 @@ async fn list_sessions_sends_filters_and_continuation_token() {
         ..Default::default()
     };
     let list = client.list_sessions(ksef_rs::session::SessionType::Batch, &q).await.unwrap();
-    assert!(list.sessions.is_empty());
+    assert_eq!(list.sessions, []);
 }
 
 #[cfg(feature = "batch")]
