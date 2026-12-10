@@ -397,7 +397,7 @@ Not implemented yet (contributions welcome):
 
 ## License
 
-Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
-[MIT license](LICENSE-MIT) at your option. Unless you explicitly state
-otherwise, any contribution you intentionally submit for inclusion in this
-crate shall be dual licensed as above, without any additional terms or conditions.
+Licensed under the [Apache License, Version 2.0](LICENSE). Unless you
+explicitly state otherwise, any contribution you intentionally submit for
+inclusion in this crate shall be licensed as above, without any additional
+terms or conditions.

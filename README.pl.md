@@ -405,7 +405,6 @@ Jeszcze niezaimplementowane (zapraszamy do współpracy):
 
 ## Licencja
 
-Do wyboru: [Apache License, Version 2.0](LICENSE-APACHE) lub
-[licencja MIT](LICENSE-MIT). O ile wyraźnie nie zaznaczysz inaczej, każdy
-wkład celowo zgłoszony do tego projektu jest objęty powyższą podwójną
-licencją, bez dodatkowych warunków.
+Projekt jest udostępniony na [licencji Apache, wersja 2.0](LICENSE).
+O ile wyraźnie nie zaznaczysz inaczej, każdy wkład celowo zgłoszony do tego
+projektu jest objęty tą licencją, bez dodatkowych warunków.
