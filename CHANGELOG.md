@@ -18,4 +18,4 @@ Initial release, targeting KSeF API 2.0 (verified against API 2.10.1 on PROD and
 - KSeF token management (`rev2` endpoints), common permission grants, rate and context limits.
 - KOD I QR verification links, plus optional SVG rendering (`qr` feature).
 - Unit tests, mock-server integration tests, and live end-to-end tests against the KSeF TEST environment.
-- CI (fmt, clippy, tests on 3 OSes, MSRV 1.85, docs, cargo-deny, coverage) and a tag-driven release to crates.io.
+- CI (fmt, clippy, tests on 3 OSes, MSRV 1.89, docs, cargo-deny, coverage) and a tag-driven release to crates.io.

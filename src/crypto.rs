@@ -7,13 +7,13 @@
 //!   using the Ministry of Finance public key certificate.
 //! * Integrity fields are **SHA-256** digests encoded as standard Base64.
 
-use aes::cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
+use aes::cipher::{BlockModeDecrypt, BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use der::{Decode, Encode};
-use rand::RngCore;
+use rand::Rng as _;
 use rsa::pkcs8::DecodePublicKey;
-use rsa::{Oaep, RsaPublicKey};
+use rsa::{Oaep, PublicKey};
 use sha2::{Digest, Sha256};
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
@@ -39,12 +39,13 @@ impl std::fmt::Debug for SymmetricKey {
 }
 
 impl SymmetricKey {
-    /// Generates a random key and IV with the OS CSPRNG.
+    /// Generates a random key and IV with a CSPRNG seeded from the operating system.
     pub fn generate() -> Self {
         let mut key = [0u8; 32];
         let mut iv = [0u8; 16];
-        rand::rngs::OsRng.fill_bytes(&mut key);
-        rand::rngs::OsRng.fill_bytes(&mut iv);
+        let mut rng = rand::rng();
+        rng.fill_bytes(&mut key);
+        rng.fill_bytes(&mut iv);
         Self { key, iv }
     }
 
@@ -65,7 +66,7 @@ impl SymmetricKey {
 
     /// AES-256-CBC encryption with PKCS#7 padding.
     pub fn encrypt(&self, plaintext: &[u8]) -> Vec<u8> {
-        Aes256CbcEnc::new(&self.key.into(), &self.iv.into()).encrypt_padded_vec_mut::<Pkcs7>(plaintext)
+        Aes256CbcEnc::new(&self.key.into(), &self.iv.into()).encrypt_padded_vec::<Pkcs7>(plaintext)
     }
 
     /// AES-256-CBC decryption with PKCS#7 padding.
@@ -74,7 +75,7 @@ impl SymmetricKey {
     /// [`Error::Crypto`] if the padding is invalid (wrong key or corrupted data).
     pub fn decrypt(&self, ciphertext: &[u8]) -> Result<Vec<u8>> {
         Aes256CbcDec::new(&self.key.into(), &self.iv.into())
-            .decrypt_padded_vec_mut::<Pkcs7>(ciphertext)
+            .decrypt_padded_vec::<Pkcs7>(ciphertext)
             .map_err(|_| Error::Crypto("AES decryption failed: invalid padding (wrong key or corrupted data)".into()))
     }
 
@@ -131,15 +132,15 @@ pub fn sha256_base64url(data: &[u8]) -> String {
 ///
 /// # Errors
 /// [`Error::Crypto`] if the certificate cannot be parsed or its key is not RSA.
-pub fn rsa_public_key_from_certificate(cert_der: &[u8]) -> Result<RsaPublicKey> {
+pub fn rsa_public_key_from_certificate(cert_der: &[u8]) -> Result<PublicKey> {
     let cert = x509_cert::Certificate::from_der(cert_der)
         .map_err(|e| Error::Crypto(format!("invalid X.509 certificate: {e}")))?;
     let spki_der = cert
-        .tbs_certificate
-        .subject_public_key_info
+        .tbs_certificate()
+        .subject_public_key_info()
         .to_der()
         .map_err(|e| Error::Crypto(format!("invalid SubjectPublicKeyInfo: {e}")))?;
-    RsaPublicKey::from_public_key_der(&spki_der)
+    PublicKey::from_public_key_der(&spki_der)
         .map_err(|e| Error::Crypto(format!("certificate does not contain an RSA public key: {e}")))
 }
 
@@ -149,7 +150,7 @@ pub fn rsa_public_key_from_certificate(cert_der: &[u8]) -> Result<RsaPublicKey> 
 /// [`Error::Crypto`] on invalid certificate or too long input.
 pub fn rsa_oaep_encrypt(cert_der: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {
     let key = rsa_public_key_from_certificate(cert_der)?;
-    key.encrypt(&mut rand::rngs::OsRng, Oaep::new::<Sha256>(), plaintext)
+    key.encrypt(&mut rand::rng(), Oaep::<Sha256>::new(), plaintext)
         .map_err(|e| Error::Crypto(format!("RSA-OAEP encryption failed: {e}")))
 }
 
@@ -172,7 +173,7 @@ pub(crate) fn b64_decode(value: &str, what: &str) -> Result<Vec<u8>> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use rsa::RsaPrivateKey;
+    use rsa::PrivateKey;
     use rsa::pkcs8::DecodePrivateKey;
 
     pub(crate) const TEST_CERT_PEM: &str = include_str!("../tests/fixtures/rsa_test_cert.pem");
@@ -188,8 +189,8 @@ pub(crate) mod tests {
         ("CERTIFICATE".into(), STANDARD.decode(body).unwrap())
     }
 
-    fn test_private_key() -> RsaPrivateKey {
-        RsaPrivateKey::from_pkcs8_pem(TEST_KEY_PEM).unwrap()
+    fn test_private_key() -> PrivateKey {
+        PrivateKey::from_pkcs8_pem(TEST_KEY_PEM).unwrap()
     }
 
     #[test]
@@ -240,7 +241,7 @@ pub(crate) mod tests {
     fn rsa_oaep_sha256_roundtrip() {
         let der = test_cert_der();
         let ct = rsa_oaep_encrypt(&der, b"secret").unwrap();
-        let pt = test_private_key().decrypt(Oaep::new::<Sha256>(), &ct).unwrap();
+        let pt = test_private_key().decrypt(Oaep::<Sha256>::new(), &ct).unwrap();
         assert_eq!(pt, b"secret");
     }
 
@@ -248,7 +249,7 @@ pub(crate) mod tests {
     fn ksef_token_format() {
         let der = test_cert_der();
         let b64 = encrypt_ksef_token(&der, "20251010-EC-ABC|nip-123|tok", 1_733_000_000_123).unwrap();
-        let pt = test_private_key().decrypt(Oaep::new::<Sha256>(), &STANDARD.decode(b64).unwrap()).unwrap();
+        let pt = test_private_key().decrypt(Oaep::<Sha256>::new(), &STANDARD.decode(b64).unwrap()).unwrap();
         assert_eq!(String::from_utf8(pt).unwrap(), "20251010-EC-ABC|nip-123|tok|1733000000123");
     }
 
@@ -258,7 +259,7 @@ pub(crate) mod tests {
         let k = SymmetricKey::generate();
         let info = k.to_encryption_info(&der, Some("kid".into())).unwrap();
         let wrapped = STANDARD.decode(&info.encrypted_symmetric_key).unwrap();
-        let unwrapped = test_private_key().decrypt(Oaep::new::<Sha256>(), &wrapped).unwrap();
+        let unwrapped = test_private_key().decrypt(Oaep::<Sha256>::new(), &wrapped).unwrap();
         assert_eq!(unwrapped, k.key_bytes());
         assert_eq!(STANDARD.decode(&info.initialization_vector).unwrap(), k.iv());
         assert_eq!(info.public_key_id.as_deref(), Some("kid"));

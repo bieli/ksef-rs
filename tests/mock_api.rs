@@ -17,7 +17,7 @@ use ksef_rs::crypto::{SymmetricKey, sha256_base64};
 use ksef_rs::model::TokenInfo;
 use ksef_rs::{AuthTokens, ContextIdentifier, Environment, Error, FormCode, KsefClient, PollingOptions, RetryPolicy};
 use rsa::pkcs8::DecodePrivateKey;
-use rsa::{Oaep, RsaPrivateKey};
+use rsa::{Oaep, PrivateKey};
 use serde_json::{Value, json};
 use sha2::Sha256;
 use wiremock::matchers::{body_partial_json, header, method, path, query_param};
@@ -33,12 +33,12 @@ fn cert_b64() -> String {
     CERT_PEM.lines().filter(|l| !l.starts_with("-----")).collect()
 }
 
-fn private_key() -> RsaPrivateKey {
-    RsaPrivateKey::from_pkcs8_pem(KEY_PEM).unwrap()
+fn private_key() -> PrivateKey {
+    PrivateKey::from_pkcs8_pem(KEY_PEM).unwrap()
 }
 
 fn rsa_decrypt(b64: &str) -> Vec<u8> {
-    private_key().decrypt(Oaep::new::<Sha256>(), &STANDARD.decode(b64).unwrap()).unwrap()
+    private_key().decrypt(Oaep::<Sha256>::new(), &STANDARD.decode(b64).unwrap()).unwrap()
 }
 
 fn fast_polling() -> PollingOptions {

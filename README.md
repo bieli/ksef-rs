@@ -4,7 +4,7 @@
 [![docs.rs](https://docs.rs/ksef-rs/badge.svg)](https://docs.rs/ksef-rs)
 [![CI](https://github.com/bieli/ksef-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/bieli/ksef-rs/actions/workflows/ci.yml)
 [![Live tests](https://github.com/bieli/ksef-rs/actions/workflows/live-tests.yml/badge.svg)](https://github.com/bieli/ksef-rs/actions/workflows/live-tests.yml)
-![MSRV](https://img.shields.io/badge/MSRV-1.85-blue)
+![MSRV](https://img.shields.io/badge/MSRV-1.89-blue)
 ![License](https://img.shields.io/crates/l/ksef-rs.svg)
 
 **🇵🇱 [Polska wersja dokumentacji → README.pl.md](README.pl.md)**
@@ -57,7 +57,7 @@ against the real KSeF TEST environment.
 | Permissions | Grant permissions to people (PESEL/NIP) and to entities such as accounting offices (NIP), revoke, check operation status, query your own permissions |
 | Limits | API rate limits and context limits |
 | QR codes | KOD I verification link (`qr`-feature SVG rendering) |
-| Quality | `#![forbid(unsafe_code)]`, clippy pedantic, `Send + Sync + Clone` client, secrets redacted in `Debug` and zeroised on drop, forward-compatible enums, MSRV 1.85 |
+| Quality | `#![forbid(unsafe_code)]`, clippy pedantic, `Send + Sync + Clone` client, secrets redacted in `Debug` and zeroised on drop, forward-compatible enums, MSRV 1.89 |
 
 ## Installation
 
