@@ -42,7 +42,7 @@ tracing = "0.1"
 url = "2"
 x509-cert = { version = "0.3", features = ["pem", "std"] }
 zeroize = { version = "1", features = ["derive"] }
-zip = { version = "2", optional = true, default-features = false, features = ["deflate"] }
+zip = { version = "9", optional = true, default-features = false, features = ["deflate-flate2-zlib-rs"] }
 qrcode = { version = "0.15", optional = true, default-features = false, features = ["svg"] }
 
 [dev-dependencies]
