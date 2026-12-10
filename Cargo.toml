@@ -43,7 +43,7 @@ url = "2"
 x509-cert = { version = "0.2", features = ["pem", "std"] }
 zeroize = { version = "1", features = ["derive"] }
 zip = { version = "2", optional = true, default-features = false, features = ["deflate"] }
-qrcode = { version = "0.14", optional = true, default-features = false, features = ["svg"] }
+qrcode = { version = "0.15", optional = true, default-features = false, features = ["svg"] }
 
 [dev-dependencies]
 rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }
