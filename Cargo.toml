@@ -46,7 +46,7 @@ zip = { version = "2", optional = true, default-features = false, features = ["d
 qrcode = { version = "0.15", optional = true, default-features = false, features = ["svg"] }
 
 [dev-dependencies]
-rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 wiremock = "0.6"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
