@@ -4,7 +4,7 @@
 [![docs.rs](https://docs.rs/ksef-rs/badge.svg)](https://docs.rs/ksef-rs)
 [![CI](https://github.com/bieli/ksef-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/bieli/ksef-rs/actions/workflows/ci.yml)
 [![Testy na żywo](https://github.com/bieli/ksef-rs/actions/workflows/live-tests.yml/badge.svg)](https://github.com/bieli/ksef-rs/actions/workflows/live-tests.yml)
-![MSRV](https://img.shields.io/badge/MSRV-1.85-blue)
+![MSRV](https://img.shields.io/badge/MSRV-1.89-blue)
 ![Licencja](https://img.shields.io/crates/l/ksef-rs.svg)
 
 **🇬🇧 [English documentation → README.md](README.md)**
@@ -57,7 +57,7 @@ testowym KSeF.
 | Uprawnienia | Nadawanie uprawnień osobom (PESEL/NIP) i podmiotom, np. biurom rachunkowym (NIP), odbieranie, status operacji, lista własnych uprawnień |
 | Limity | Limity API oraz limity kontekstu |
 | Kody QR | Link weryfikacyjny KOD I (render SVG z funkcją `qr`) |
-| Jakość | `#![forbid(unsafe_code)]`, clippy pedantic, klient `Send + Sync + Clone`, sekrety ukryte w `Debug` i zerowane w pamięci, enumy odporne na nowe wartości API, MSRV 1.85 |
+| Jakość | `#![forbid(unsafe_code)]`, clippy pedantic, klient `Send + Sync + Clone`, sekrety ukryte w `Debug` i zerowane w pamięci, enumy odporne na nowe wartości API, MSRV 1.89 |
 
 ## Instalacja
 

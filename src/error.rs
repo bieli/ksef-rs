@@ -256,25 +256,25 @@ impl ApiError {
             return err;
         }
 
-        if let Ok(p) = serde_json::from_str::<ProblemDetails>(body) {
-            if p.title.is_some() || p.detail.is_some() || !p.errors.is_empty() {
-                err.title = p.title;
-                err.detail = match (p.detail, p.reason_code) {
-                    (Some(d), Some(r)) => Some(format!("{d} (reason: {r})")),
-                    (d, r) => d.or(r),
-                };
-                err.trace_id = p.trace_id;
-                err.reference_number = p.reference_number;
-                err.details = p
-                    .errors
-                    .into_iter()
-                    .map(|e| ApiErrorDetail {
-                        code: e.code,
-                        description: e.description,
-                        details: e.details.unwrap_or_default(),
-                    })
-                    .collect();
-            }
+        if let Ok(p) = serde_json::from_str::<ProblemDetails>(body)
+            && (p.title.is_some() || p.detail.is_some() || !p.errors.is_empty())
+        {
+            err.title = p.title;
+            err.detail = match (p.detail, p.reason_code) {
+                (Some(d), Some(r)) => Some(format!("{d} (reason: {r})")),
+                (d, r) => d.or(r),
+            };
+            err.trace_id = p.trace_id;
+            err.reference_number = p.reference_number;
+            err.details = p
+                .errors
+                .into_iter()
+                .map(|e| ApiErrorDetail {
+                    code: e.code,
+                    description: e.description,
+                    details: e.details.unwrap_or_default(),
+                })
+                .collect();
         }
         err
     }

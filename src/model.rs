@@ -104,14 +104,14 @@ impl Nip {
     /// Use it only with the shared **TEST** environment, where the official
     /// documentation asks integrators to use random identifiers.
     pub fn random() -> Self {
-        use rand::Rng;
-        let mut rng = rand::thread_rng();
+        use rand::RngExt as _;
+        let mut rng = rand::rng();
         loop {
             // First digit 1-9 keeps it looking like a real NIP (tax office code).
             let mut d = [0u32; 10];
-            d[0] = rng.gen_range(1..=9);
+            d[0] = rng.random_range(1..=9);
             for x in d.iter_mut().take(9).skip(1) {
-                *x = rng.gen_range(0..=9);
+                *x = rng.random_range(0..=9);
             }
             let check = NIP_WEIGHTS.iter().zip(&d).map(|(w, x)| w * x).sum::<u32>() % 11;
             if check == 10 {

@@ -17,7 +17,7 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use der::{Decode, DecodePem};
 use p256::ecdsa::signature::Signer as _;
 use pkcs8::DecodePrivateKey;
-use rsa::RsaPrivateKey;
+use rsa::PrivateKey;
 use sha2::Sha256;
 
 use crate::auth::AuthorizationPolicy;
@@ -147,7 +147,7 @@ impl XadesSigner {
         let cert = x509_cert::Certificate::from_pem(certificate_pem.as_bytes())
             .map_err(|e| Error::Crypto(format!("invalid PEM certificate: {e}")))?;
         let cert_der = der::Encode::to_der(&cert).map_err(|e| Error::Crypto(e.to_string()))?;
-        let key = if let Ok(k) = RsaPrivateKey::from_pkcs8_pem(private_key_pem) {
+        let key = if let Ok(k) = PrivateKey::from_pkcs8_pem(private_key_pem) {
             SigningKey::Rsa(Box::new(rsa::pkcs1v15::SigningKey::<Sha256>::new(k)))
         } else if let Ok(k) = p256::ecdsa::SigningKey::from_pkcs8_pem(private_key_pem) {
             SigningKey::EcP256(k)
@@ -162,7 +162,7 @@ impl XadesSigner {
     /// # Errors
     /// [`Error::Crypto`] if parsing fails or the key type is unsupported.
     pub fn from_der(certificate_der: &[u8], private_key_der: &[u8]) -> Result<Self> {
-        let key = if let Ok(k) = RsaPrivateKey::from_pkcs8_der(private_key_der) {
+        let key = if let Ok(k) = PrivateKey::from_pkcs8_der(private_key_der) {
             SigningKey::Rsa(Box::new(rsa::pkcs1v15::SigningKey::<Sha256>::new(k)))
         } else if let Ok(k) = p256::ecdsa::SigningKey::from_pkcs8_der(private_key_der) {
             SigningKey::EcP256(k)
@@ -175,8 +175,8 @@ impl XadesSigner {
     fn new(cert_der: Vec<u8>, key: SigningKey) -> Result<Self> {
         let cert = x509_cert::Certificate::from_der(&cert_der)
             .map_err(|e| Error::Crypto(format!("invalid certificate: {e}")))?;
-        let issuer_name = cert.tbs_certificate.issuer.to_string();
-        let serial_decimal = big_endian_to_decimal(cert.tbs_certificate.serial_number.as_bytes());
+        let issuer_name = cert.tbs_certificate().issuer().to_string();
+        let serial_decimal = big_endian_to_decimal(cert.tbs_certificate().serial_number().as_bytes());
         Ok(Self { cert_der, issuer_name, serial_decimal, key })
     }
 
