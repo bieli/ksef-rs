@@ -72,10 +72,11 @@ pub use error::{ApiError, ApiErrorDetail, Error, Result};
 pub use model::{ContextIdentifier, FormCode, Nip, StatusInfo};
 
 // Compile the code samples of both READMEs as doctests, so they never drift from the API.
-#[cfg(doctest)]
+// They use every optional feature, so they are compiled only when all are enabled.
+#[cfg(all(doctest, feature = "batch", feature = "qr"))]
 #[doc = include_str!("../README.md")]
 struct ReadmeEnglish;
 
-#[cfg(doctest)]
+#[cfg(all(doctest, feature = "batch", feature = "qr"))]
 #[doc = include_str!("../README.pl.md")]
 struct ReadmePolish;
