@@ -65,6 +65,10 @@ pub mod security;
 pub mod session;
 pub mod tokens;
 
+/// Date and time types used in the API ([`jiff::Timestamp`], [`jiff::civil::Date`]),
+/// re-exported so you do not need a matching `jiff` dependency.
+pub use jiff;
+
 pub use auth::{AuthTokens, SubjectIdentifierType, XadesSigner};
 pub use client::{KsefClient, KsefClientBuilder, PollingOptions, RetryPolicy};
 pub use environment::Environment;

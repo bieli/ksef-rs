@@ -13,8 +13,8 @@ use std::fmt::Write as _;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use chrono::{DateTime, SecondsFormat, Utc};
 use der::{Decode, DecodePem};
+use jiff::Timestamp;
 use p256::ecdsa::signature::Signer as _;
 use pkcs8::DecodePrivateKey;
 use rsa::PrivateKey;
@@ -200,14 +200,14 @@ impl XadesSigner {
     /// # Errors
     /// [`Error::Crypto`] if signing fails.
     pub fn sign(&self, request: &AuthTokenRequest) -> Result<String> {
-        self.sign_at(request, Utc::now())
+        self.sign_at(request, Timestamp::now())
     }
 
     /// Like [`Self::sign`] with an explicit signing time (for deterministic tests).
     ///
     /// # Errors
     /// [`Error::Crypto`] if signing fails.
-    pub fn sign_at(&self, request: &AuthTokenRequest, signing_time: DateTime<Utc>) -> Result<String> {
+    pub fn sign_at(&self, request: &AuthTokenRequest, signing_time: Timestamp) -> Result<String> {
         let document = request.to_xml();
         let document_digest = STANDARD.encode(sha256(document.as_bytes()));
 
@@ -258,18 +258,14 @@ impl XadesSigner {
 
     /// `xades:SignedProperties`; `apex = true` renders it as the root of
     /// exclusive canonicalisation (namespace declarations where visibly used).
-    fn signed_properties(&self, signing_time: DateTime<Utc>, apex: bool) -> String {
+    fn signed_properties(&self, signing_time: Timestamp, apex: bool) -> String {
         let ds = if apex { format!(r#" xmlns:ds="{DS_NS}""#) } else { String::new() };
         let xades = if apex { format!(r#" xmlns:xades="{XADES_NS}""#) } else { String::new() };
         let cert_digest = STANDARD.encode(sha256(&self.cert_der));
         let mut x = String::with_capacity(1024);
         let _ = write!(x, r#"<xades:SignedProperties{xades} Id="{SIGNED_PROPERTIES_ID}">"#);
         x.push_str("<xades:SignedSignatureProperties>");
-        let _ = write!(
-            x,
-            "<xades:SigningTime>{}</xades:SigningTime>",
-            signing_time.to_rfc3339_opts(SecondsFormat::Secs, true)
-        );
+        let _ = write!(x, "<xades:SigningTime>{signing_time:.0}</xades:SigningTime>");
         x.push_str("<xades:SigningCertificate><xades:Cert><xades:CertDigest>");
         let _ = write!(x, r#"<ds:DigestMethod{ds} Algorithm="{SHA256_URI}"></ds:DigestMethod>"#);
         let _ = write!(x, "<ds:DigestValue{ds}>{cert_digest}</ds:DigestValue>");
@@ -419,7 +415,7 @@ mod tests {
     #[test]
     fn rsa_signature_is_valid_and_digests_match() {
         let signer = XadesSigner::from_pem(CERT, KEY).unwrap();
-        let time = DateTime::parse_from_rfc3339("2026-01-02T03:04:05Z").unwrap().with_timezone(&Utc);
+        let time = "2026-01-02T03:04:05Z".parse::<Timestamp>().unwrap();
         let xml = signer.sign_at(&request(), time).unwrap();
 
         assert!(xml.starts_with(
@@ -465,7 +461,7 @@ mod tests {
         let signer = XadesSigner::from_pem(&cert.pem(), &key.serialize_pem()).unwrap();
         assert!(format!("{signer:?}").contains("ECDSA"));
 
-        let time = Utc::now();
+        let time = Timestamp::now();
         let xml = signer.sign_at(&request(), time).unwrap();
         assert!(xml.contains(ECDSA_SHA256_URI));
         let issuer = between(&xml, "<ds:X509IssuerName>", "</ds:X509IssuerName>");

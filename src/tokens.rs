@@ -4,7 +4,7 @@
 //! user's permissions, and is later used with
 //! [`KsefClient::authenticate_with_ksef_token`].
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::auth::Coded;
@@ -90,10 +90,10 @@ pub struct GenerateTokenRequest {
     pub description: String,
     /// Start of validity (default: now).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub valid_from: Option<DateTime<Utc>>,
+    pub valid_from: Option<Timestamp>,
     /// End of validity (default: no expiry).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub valid_to: Option<DateTime<Utc>>,
+    pub valid_to: Option<Timestamp>,
 }
 
 /// A newly generated token. **The secret is shown only once**: store it securely.
@@ -154,14 +154,14 @@ pub struct TokenInfoDetails {
     /// Permissions.
     pub requested_permissions: Vec<Coded<TokenPermission>>,
     /// Creation time.
-    pub date_created: DateTime<Utc>,
+    pub date_created: Timestamp,
     /// Last use.
     #[serde(default)]
-    pub last_use_date: Option<DateTime<Utc>>,
+    pub last_use_date: Option<Timestamp>,
     /// Start of validity.
-    pub valid_from: DateTime<Utc>,
+    pub valid_from: Timestamp,
     /// End of validity.
-    pub valid_to: DateTime<Utc>,
+    pub valid_to: Timestamp,
     /// Status.
     pub status: Coded<TokenStatus>,
     /// Failure reason.

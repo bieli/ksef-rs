@@ -231,13 +231,13 @@ let rejected = client.session_failed_invoices(&reference, None, None).await?;
 
 ```rust,no_run
 # async fn f(client: ksef_rs::KsefClient) -> ksef_rs::Result<()> {
-use chrono::{Duration, Utc};
+use ksef_rs::jiff::{SignedDuration, Timestamp};
 use ksef_rs::invoices::{DateRange, DateType, ExportOptions, InvoiceQueryFilters, Page, SubjectType};
 
 // Faktury zakupowe (jesteś nabywcą) z ostatnich 7 dni.
 let filters = InvoiceQueryFilters::new(
     SubjectType::Subject2,
-    DateRange::new(DateType::PermanentStorage, Utc::now() - Duration::days(7), None),
+    DateRange::new(DateType::PermanentStorage, Timestamp::now() - SignedDuration::from_hours(7 * 24), None),
 );
 let page = client.query_invoice_metadata(&filters, Page { size: Some(100), ..Page::default() }).await?;
 for meta in &page.invoices {
@@ -263,13 +263,12 @@ Faktura przekazana nabywcy poza KSeF (PDF, wydruk) musi zawierać kod QR
 (KOD I) z linkiem do faktury w KSeF:
 
 ```rust
-use chrono::NaiveDate;
 use ksef_rs::{qr, Environment, Nip};
 
 let url = qr::invoice_verification_url(
     &Environment::Production,
     &Nip::parse("1111111111").unwrap(),
-    NaiveDate::from_ymd_opt(2026, 2, 1).unwrap(), // P_1, data wystawienia
+    ksef_rs::jiff::civil::date(2026, 2, 1),        // P_1, data wystawienia
     b"<Faktura>...</Faktura>",                     // dokładnie te bajty, które trafiły do KSeF
 );
 // Z funkcją `qr`: let svg = qr::render_svg(&url, 5)?;

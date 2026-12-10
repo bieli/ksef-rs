@@ -16,7 +16,7 @@ mod common;
 
 use std::time::Duration;
 
-use chrono::Utc;
+use jiff::{SignedDuration, Timestamp};
 use ksef_rs::invoices::{DateRange, DateType, ExportOptions, InvoiceQueryFilters, Page, SubjectType};
 use ksef_rs::tokens::{GenerateTokenRequest, TokenPermission};
 use ksef_rs::{ContextIdentifier, Environment, FormCode, KsefClient, Nip, PollingOptions, SubjectIdentifierType};
@@ -63,11 +63,11 @@ async fn full_invoice_lifecycle() {
     assert!(limits.online_session.max_invoices > 0);
     client.rate_limits().await.unwrap();
     let refreshed = client.refresh_access_token().await.unwrap();
-    assert!(refreshed.valid_until > Utc::now());
+    assert!(refreshed.valid_until > Timestamp::now());
 
     // --- online session -------------------------------------------------------
-    let today = Utc::now().date_naive();
-    let xml = common::invoice_xml(&seller, &buyer, today, &format!("FV/{}", Utc::now().timestamp_millis()));
+    let today = Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
+    let xml = common::invoice_xml(&seller, &buyer, today, &format!("FV/{}", Timestamp::now().as_millisecond()));
     let session = client.open_online_session(FormCode::fa3()).await.unwrap();
     let sent = session.send_invoice(xml.as_bytes()).await.unwrap();
     let invoice = session.wait_for_invoice(&sent, polling()).await.unwrap();
@@ -95,8 +95,8 @@ async fn full_invoice_lifecycle() {
         SubjectType::Subject1,
         DateRange::new(
             DateType::Invoicing,
-            Utc::now() - chrono::Duration::hours(1),
-            Some(Utc::now() + chrono::Duration::minutes(5)),
+            Timestamp::now() - SignedDuration::from_hours(1),
+            Some(Timestamp::now() + SignedDuration::from_mins(5)),
         ),
     );
     // invoiceMetadata is limited to 20 requests/hour on TEST: poll sparingly.
@@ -124,7 +124,7 @@ async fn full_invoice_lifecycle() {
     #[cfg(feature = "batch")]
     {
         use ksef_rs::session::batch::{BatchOptions, BatchPackage};
-        let stamp = Utc::now().timestamp_millis();
+        let stamp = Timestamp::now().as_millisecond();
         let package = BatchPackage::from_invoices([
             ("1.xml", common::invoice_xml(&seller, &buyer, today, &format!("B1/{stamp}"))),
             ("2.xml", common::invoice_xml(&seller, &buyer, today, &format!("B2/{stamp}"))),

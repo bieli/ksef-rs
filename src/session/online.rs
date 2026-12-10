@@ -2,7 +2,7 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::client::{KsefClient, PollingOptions, path_segment};
@@ -23,7 +23,7 @@ struct OpenOnlineSessionRequest<'a> {
 #[serde(rename_all = "camelCase")]
 struct OpenOnlineSessionResponse {
     reference_number: String,
-    valid_until: DateTime<Utc>,
+    valid_until: Timestamp,
 }
 
 #[derive(Serialize)]
@@ -74,7 +74,7 @@ pub struct SentInvoice {
 pub struct OnlineSession {
     client: KsefClient,
     reference_number: String,
-    valid_until: DateTime<Utc>,
+    valid_until: Timestamp,
     key: SymmetricKey,
 }
 
@@ -108,7 +108,7 @@ impl OnlineSession {
     }
 
     /// When KSeF closes the session automatically (12 h after opening).
-    pub fn valid_until(&self) -> DateTime<Utc> {
+    pub fn valid_until(&self) -> Timestamp {
         self.valid_until
     }
 

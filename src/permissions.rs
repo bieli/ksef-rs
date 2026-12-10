@@ -9,7 +9,7 @@
 //! Grants and revocations are asynchronous; check them with
 //! [`KsefClient::wait_for_permission_operation`].
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::client::{KsefClient, PollingOptions, path_segment};
@@ -185,7 +185,7 @@ pub struct PersonalPermission {
     /// `Active`/`Inactive`.
     pub permission_state: String,
     /// Since when.
-    pub start_date: DateTime<Utc>,
+    pub start_date: Timestamp,
     /// Can be delegated.
     pub can_delegate: bool,
 }

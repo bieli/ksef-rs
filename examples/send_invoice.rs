@@ -6,7 +6,8 @@
 //!     cargo run --example send_invoice -- invoice.xml
 //! ```
 
-use chrono::NaiveDate;
+use ksef_rs::jiff::Timestamp;
+use ksef_rs::jiff::civil::Date;
 use ksef_rs::{ContextIdentifier, Environment, FormCode, KsefClient, Nip, qr};
 
 fn environment() -> Environment {
@@ -38,7 +39,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let ksef_number = accepted.ksef_number.unwrap_or_default();
             println!("accepted, KSeF number: {ksef_number}");
             // P_1 (issue date) is needed for the QR link; here we take today's date for brevity.
-            let issue_date: NaiveDate = chrono::Utc::now().date_naive();
+            let issue_date: Date = Timestamp::now().to_zoned_datetime(ksef_rs::jiff::tz::TimeZone::UTC).date();
             println!("QR link: {}", qr::invoice_verification_url(client.environment(), &nip, issue_date, &invoice));
 
             let upo = client.invoice_upo(&session_ref, &sent.reference_number).await?;

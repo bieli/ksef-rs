@@ -7,7 +7,7 @@
 //!
 //! Under the code, print the KSeF number, or `OFFLINE` while it is not known yet.
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 
 use crate::crypto::sha256_base64url;
 use crate::environment::Environment;
@@ -19,22 +19,16 @@ use crate::model::Nip;
 /// `Podmiot1` NIP. The XML must be byte-identical to the file sent to KSeF.
 ///
 /// ```
-/// use chrono::NaiveDate;
 /// use ksef_rs::{Environment, Nip, qr};
 /// let url = qr::invoice_verification_url(
 ///     &Environment::Test,
 ///     &Nip::parse("1111111111").unwrap(),
-///     NaiveDate::from_ymd_opt(2026, 2, 1).unwrap(),
+///     ksef_rs::jiff::civil::date(2026, 2, 1),
 ///     b"<Faktura/>",
 /// );
 /// assert!(url.starts_with("https://qr-test.ksef.mf.gov.pl/invoice/1111111111/01-02-2026/"));
 /// ```
-pub fn invoice_verification_url(
-    env: &Environment,
-    seller_nip: &Nip,
-    issue_date: NaiveDate,
-    invoice_xml: &[u8],
-) -> String {
+pub fn invoice_verification_url(env: &Environment, seller_nip: &Nip, issue_date: Date, invoice_xml: &[u8]) -> String {
     invoice_verification_url_from_hash(env, seller_nip, issue_date, &sha256_base64url(invoice_xml))
 }
 
@@ -45,7 +39,7 @@ pub fn invoice_verification_url(
 pub fn invoice_verification_url_from_hash(
     env: &Environment,
     seller_nip: &Nip,
-    issue_date: NaiveDate,
+    issue_date: Date,
     invoice_hash: &str,
 ) -> String {
     let hash: String = invoice_hash
@@ -57,7 +51,7 @@ pub fn invoice_verification_url_from_hash(
             c => c,
         })
         .collect();
-    format!("{}/invoice/{}/{}/{}", env.qr_base_url(), seller_nip, issue_date.format("%d-%m-%Y"), hash)
+    format!("{}/invoice/{}/{}/{}", env.qr_base_url(), seller_nip, issue_date.strftime("%d-%m-%Y"), hash)
 }
 
 /// Renders `data` (e.g. a verification URL) as an SVG QR code
@@ -82,7 +76,7 @@ mod tests {
         let url = invoice_verification_url_from_hash(
             &Environment::Test,
             &Nip::parse("1111111111").unwrap(),
-            NaiveDate::from_ymd_opt(2026, 2, 1).unwrap(),
+            jiff::civil::date(2026, 2, 1),
             "UtQp9Gpc51y-u3xApZjIjgkpZ01js-J8KflSPW8WzIE",
         );
         assert_eq!(
@@ -96,7 +90,7 @@ mod tests {
         let url = invoice_verification_url_from_hash(
             &Environment::Production,
             &Nip::parse("1111111111").unwrap(),
-            NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+            jiff::civil::date(2026, 12, 31),
             "UtQp9Gpc51y+u3xApZjIjgkpZ01js+J8KflSPW8WzIE=",
         );
         assert_eq!(
@@ -108,7 +102,7 @@ mod tests {
     #[test]
     fn hash_is_computed_from_xml() {
         let nip = Nip::parse("1111111111").unwrap();
-        let date = NaiveDate::from_ymd_opt(2026, 2, 1).unwrap();
+        let date = jiff::civil::date(2026, 2, 1);
         let a = invoice_verification_url(&Environment::Demo, &nip, date, b"abc");
         assert_eq!(
             a,
