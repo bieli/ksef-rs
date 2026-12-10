@@ -1,0 +1,9 @@
+/target
+**/*.rs.bk
+.idea/
+.vscode/
+*.swp
+# never commit credentials
+.env
+*.p12
+*.pfx

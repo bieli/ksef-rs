@@ -1,0 +1,30 @@
+name: Live tests (KSeF TEST environment)
+
+# End-to-end tests against https://api-test.ksef.mf.gov.pl. They need no
+# secrets: each run uses a random NIP and a self-signed certificate, which only
+# the TEST environment accepts. Scheduled outside the 16:00-18:00 (Polish time)
+# maintenance window announced by the Ministry of Finance.
+
+on:
+  schedule:
+    - cron: "17 6 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run live tests
+        env:
+          RUST_LOG: ksef_rs=info
+        run: cargo test --all-features --test live_test_env -- --ignored --nocapture --test-threads=1

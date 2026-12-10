@@ -1,0 +1,13 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      rustcrypto:
+        patterns: ["aes", "cbc", "rsa", "p256", "sha2", "der", "pkcs8", "x509-cert"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0]
+
+Initial release, targeting KSeF API 2.0 (verified against API 2.10.1 on PROD and 2.11.0 on TEST/DEMO).
+
+### Added
+- `KsefClient`: async, `Send + Sync + Clone`, with retries on `429`/`503` that honour `Retry-After`, automatic access-token refresh and a cached MF public key.
+- Authentication with a KSeF token and with XAdES-BES (RSA / ECDSA P-256), status polling, token redeem and refresh, logout, and authentication-session management.
+- Online and batch sessions with AES-256-CBC / RSA-OAEP encryption, statuses, failed-invoice lists and UPO download.
+- Invoice download by KSeF number, metadata queries, and encrypted exports with hash verification.
+- KSeF token management (`rev2` endpoints), common permission grants, rate and context limits.
+- KOD I QR verification links, plus optional SVG rendering (`qr` feature).
+- Unit tests, mock-server integration tests, and live end-to-end tests against the KSeF TEST environment.
+- CI (fmt, clippy, tests on 3 OSes, MSRV 1.85, docs, cargo-deny, coverage) and a tag-driven release to crates.io.
