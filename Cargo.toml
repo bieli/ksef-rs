@@ -24,7 +24,7 @@ qr = ["dep:qrcode"]
 
 [dependencies]
 aes = "0.8"
-base64 = "0.22"
+base64 = "0.23"
 cbc = { version = "0.1", features = ["alloc", "block-padding"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 der = { version = "0.7", features = ["alloc", "std"] }
