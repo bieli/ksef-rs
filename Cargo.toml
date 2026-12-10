@@ -30,7 +30,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "serd
 der = { version = "0.7", features = ["alloc", "std"] }
 p256 = { version = "0.13", features = ["ecdsa", "pkcs8", "pem"] }
 pkcs8 = { version = "0.10", features = ["pem", "std"] }
-rand = "0.8"
+rand = "0.10"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "http2"] }
 rsa = { version = "0.9", features = ["sha2", "pem"] }
 serde = { version = "1", features = ["derive"] }
@@ -50,7 +50,7 @@ rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"]
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 wiremock = "0.6"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-rand = "0.8"
+rand = "0.10"
 
 [lints.rust]
 unsafe_code = "forbid"
