@@ -1,20 +1,21 @@
 //! Helpers shared by integration tests.
 #![allow(dead_code)]
 
-use chrono::{NaiveDate, Utc};
+use jiff::Timestamp;
+use jiff::civil::Date;
 use ksef_rs::{Nip, XadesSigner};
 
 /// FA(3) invoice template (validated against the official XSD).
 pub const INVOICE_TEMPLATE: &str = include_str!("../fixtures/invoice_fa3.xml");
 
 /// Fills the invoice template.
-pub fn invoice_xml(seller: &Nip, buyer: &Nip, issue_date: NaiveDate, number: &str) -> String {
+pub fn invoice_xml(seller: &Nip, buyer: &Nip, issue_date: Date, number: &str) -> String {
     INVOICE_TEMPLATE
         .replace("{{SELLER_NIP}}", seller.as_str())
         .replace("{{BUYER_NIP}}", buyer.as_str())
-        .replace("{{ISSUE_DATE}}", &issue_date.format("%Y-%m-%d").to_string())
+        .replace("{{ISSUE_DATE}}", &issue_date.to_string())
         .replace("{{INVOICE_NUMBER}}", number)
-        .replace("2026-12-10T10:00:00Z", &Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string())
+        .replace("2026-12-10T10:00:00Z", &format!("{:.0}", Timestamp::now()))
 }
 
 /// A self-signed "company seal" certificate (organizationIdentifier = VATPL-{nip}).

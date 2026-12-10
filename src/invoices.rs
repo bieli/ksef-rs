@@ -1,6 +1,7 @@
 //! Downloading invoices: by KSeF number, metadata queries and asynchronous exports.
 
-use chrono::{DateTime, NaiveDate, Utc};
+use jiff::Timestamp;
+use jiff::civil::Date;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 
@@ -42,10 +43,10 @@ pub struct DateRange {
     /// Date type.
     pub date_type: DateType,
     /// Start (inclusive).
-    pub from: DateTime<Utc>,
+    pub from: Timestamp,
     /// End (inclusive). `None` means "now".
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub to: Option<DateTime<Utc>>,
+    pub to: Option<Timestamp>,
     /// Limit results to invoices below the permanent-storage high-water mark
     /// (guarantees no invoice is missed in incremental synchronisation).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -54,7 +55,7 @@ pub struct DateRange {
 
 impl DateRange {
     /// A range on `date_type` from `from` to `to`.
-    pub fn new(date_type: DateType, from: DateTime<Utc>, to: Option<DateTime<Utc>>) -> Self {
+    pub fn new(date_type: DateType, from: Timestamp, to: Option<Timestamp>) -> Self {
         Self { date_type, from, to, restrict_to_permanent_storage_hwm_date: None }
     }
 }
@@ -304,13 +305,13 @@ pub struct InvoiceMetadata {
     /// Invoice number (`P_2`).
     pub invoice_number: String,
     /// Issue date (`P_1`).
-    pub issue_date: NaiveDate,
+    pub issue_date: Date,
     /// When KSeF received it.
-    pub invoicing_date: DateTime<Utc>,
+    pub invoicing_date: Timestamp,
     /// Acquisition date.
-    pub acquisition_date: DateTime<Utc>,
+    pub acquisition_date: Timestamp,
     /// Permanent storage date.
-    pub permanent_storage_date: DateTime<Utc>,
+    pub permanent_storage_date: Timestamp,
     /// Seller.
     pub seller: MetadataSeller,
     /// Buyer.
@@ -356,7 +357,7 @@ pub struct InvoiceMetadataPage {
     pub is_truncated: bool,
     /// Permanent-storage high-water mark.
     #[serde(default)]
-    pub permanent_storage_hwm_date: Option<DateTime<Utc>>,
+    pub permanent_storage_hwm_date: Option<Timestamp>,
     /// Invoices.
     pub invoices: Vec<InvoiceMetadata>,
 }
@@ -417,7 +418,7 @@ pub struct InvoicePackagePart {
     /// SHA-256 of the encrypted download.
     pub encrypted_part_hash: String,
     /// URL expiry.
-    pub expiration_date: DateTime<Utc>,
+    pub expiration_date: Timestamp,
 }
 
 /// The export package description.
@@ -434,16 +435,16 @@ pub struct InvoicePackage {
     pub is_truncated: bool,
     /// Last issue date included.
     #[serde(default)]
-    pub last_issue_date: Option<NaiveDate>,
+    pub last_issue_date: Option<Date>,
     /// Last invoicing date included.
     #[serde(default)]
-    pub last_invoicing_date: Option<DateTime<Utc>>,
+    pub last_invoicing_date: Option<Timestamp>,
     /// Last permanent storage date included.
     #[serde(default)]
-    pub last_permanent_storage_date: Option<DateTime<Utc>>,
+    pub last_permanent_storage_date: Option<Timestamp>,
     /// High-water mark.
     #[serde(default)]
-    pub permanent_storage_hwm_date: Option<DateTime<Utc>>,
+    pub permanent_storage_hwm_date: Option<Timestamp>,
     /// Compression.
     pub compression_type: CompressionType,
 }
@@ -456,10 +457,10 @@ pub struct InvoiceExportStatus {
     pub status: StatusInfo,
     /// Completion time.
     #[serde(default)]
-    pub completed_date: Option<DateTime<Utc>>,
+    pub completed_date: Option<Timestamp>,
     /// Package expiry.
     #[serde(default)]
-    pub package_expiration_date: Option<DateTime<Utc>>,
+    pub package_expiration_date: Option<Timestamp>,
     /// The package, once ready.
     #[serde(default)]
     pub package: Option<InvoicePackage>,
@@ -565,7 +566,7 @@ mod tests {
 
     #[test]
     fn filters_serialise_minimal() {
-        let from = DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z").unwrap().with_timezone(&Utc);
+        let from = "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
         let f = InvoiceQueryFilters::new(SubjectType::Subject2, DateRange::new(DateType::PermanentStorage, from, None));
         assert_eq!(
             serde_json::to_value(&f).unwrap(),
@@ -575,7 +576,7 @@ mod tests {
 
     #[test]
     fn filters_serialise_full() {
-        let from = Utc::now();
+        let from = Timestamp::now();
         let mut f = InvoiceQueryFilters::new(SubjectType::Subject1, DateRange::new(DateType::Issue, from, Some(from)));
         f.amount = Some(AmountFilter { amount_type: AmountType::Brutto, from: Some(1.0), to: None });
         f.buyer_identifier =
@@ -595,7 +596,7 @@ mod tests {
         let json = r#"{"hasMore":false,"isTruncated":false,"permanentStorageHwmDate":"2025-08-28T09:23:55.388+00:00","invoices":[{"ksefNumber":"5555555555-20250828-010080615740-E4","invoiceNumber":"FA/KUDYO1a7dddfe-610e-4843-84ba-6b887e35266e","issueDate":"2025-08-27","invoicingDate":"2025-08-28T09:22:13.388+00:00","acquisitionDate":"2025-08-28T09:22:56.388+00:00","permanentStorageDate":"2025-08-28T09:23:01.388+00:00","seller":{"nip":"5555555555","name":"Test Company 1"},"buyer":{"identifier":{"type":"Nip","value":"7352765225"},"name":"Test Company 4"},"netAmount":35260.63,"grossAmount":43370.57,"vatAmount":8109.94,"currency":"PLN","invoicingMode":"Offline","invoiceType":"Vat","formCode":{"systemCode":"FA (3)","schemaVersion":"1-0E","value":"FA"},"isSelfInvoicing":false,"hasAttachment":false,"invoiceHash":"mkht+3m5trnfxlTYhq3QFn74LkEO69MFNlsMAkCDSPA=","thirdSubjects":[{"identifier":{"type":"InternalId","value":"5555555555-12345"},"name":"Wystawca faktury","role":4}]}]}"#;
         let page: InvoiceMetadataPage = serde_json::from_str(json).unwrap();
         let inv = &page.invoices[0];
-        assert_eq!(inv.issue_date, NaiveDate::from_ymd_opt(2025, 8, 27).unwrap());
+        assert_eq!(inv.issue_date, jiff::civil::date(2025, 8, 27));
         assert_eq!(inv.invoicing_mode, InvoicingMode::Offline);
         assert_eq!(inv.form_code, FormCode::fa3());
         assert_eq!(inv.third_subjects[0].role, 4);

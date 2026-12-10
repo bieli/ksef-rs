@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use chrono::{Duration as ChronoDuration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use ksef_rs::crypto::{SymmetricKey, sha256_base64};
 use ksef_rs::model::TokenInfo;
 use ksef_rs::{AuthTokens, ContextIdentifier, Environment, Error, FormCode, KsefClient, PollingOptions, RetryPolicy};
@@ -58,19 +58,22 @@ fn client_for(server: &MockServer) -> KsefClient {
         .unwrap()
 }
 
-fn tokens(access_valid_for: ChronoDuration) -> AuthTokens {
+fn tokens(access_valid_for: SignedDuration) -> AuthTokens {
     AuthTokens {
-        access_token: TokenInfo { token: "access-1".into(), valid_until: Utc::now() + access_valid_for },
-        refresh_token: TokenInfo { token: "refresh-1".into(), valid_until: Utc::now() + ChronoDuration::days(7) },
+        access_token: TokenInfo { token: "access-1".into(), valid_until: Timestamp::now() + access_valid_for },
+        refresh_token: TokenInfo {
+            token: "refresh-1".into(),
+            valid_until: Timestamp::now() + SignedDuration::from_hours(168),
+        },
     }
 }
 
 async fn mount_public_keys(server: &MockServer) {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let body = json!([
-        {"certificate": cert_b64(), "certificateId": "c1", "publicKeyId": "kid-token", "validFrom": now - ChronoDuration::days(1), "validTo": now + ChronoDuration::days(365), "usage": ["KsefTokenEncryption"]},
-        {"certificate": cert_b64(), "certificateId": "c2", "publicKeyId": "kid-sym", "validFrom": now - ChronoDuration::days(1), "validTo": now + ChronoDuration::days(365), "usage": ["SymmetricKeyEncryption"]},
-        {"certificate": "ZXhwaXJlZA==", "certificateId": "c0", "publicKeyId": "kid-expired", "validFrom": now - ChronoDuration::days(10), "validTo": now - ChronoDuration::days(1), "usage": ["SymmetricKeyEncryption"]}
+        {"certificate": cert_b64(), "certificateId": "c1", "publicKeyId": "kid-token", "validFrom": now - SignedDuration::from_hours(24), "validTo": now + SignedDuration::from_hours(8760), "usage": ["KsefTokenEncryption"]},
+        {"certificate": cert_b64(), "certificateId": "c2", "publicKeyId": "kid-sym", "validFrom": now - SignedDuration::from_hours(24), "validTo": now + SignedDuration::from_hours(8760), "usage": ["SymmetricKeyEncryption"]},
+        {"certificate": "ZXhwaXJlZA==", "certificateId": "c0", "publicKeyId": "kid-expired", "validFrom": now - SignedDuration::from_hours(240), "validTo": now - SignedDuration::from_hours(24), "usage": ["SymmetricKeyEncryption"]}
     ]);
     Mock::given(method("GET"))
         .and(path("/v2/security/public-key-certificates"))
@@ -92,7 +95,7 @@ impl Respond for Sequence {
 
 fn status_json(code: i32) -> Value {
     json!({
-        "startDate": Utc::now(),
+        "startDate": Timestamp::now(),
         "authenticationMethodInfo": {"category": {"code": "Token", "rawCode": "Token", "displayName": "Token"}, "code": "token", "displayName": "Token"},
         "status": {"code": code, "description": if code == 200 { "OK" } else if code == 100 { "W toku" } else { "Błąd" }, "details": if code >= 400 { json!(["Token nieaktywny"]) } else { json!(null) }}
     })
@@ -123,7 +126,7 @@ async fn ksef_token_authentication_flow() {
             *cap.lock().unwrap() = Some(serde_json::from_slice(&req.body).unwrap());
             ResponseTemplate::new(202).set_body_json(json!({
                 "referenceNumber": "20251210-AU-1",
-                "authenticationToken": {"token": "auth-jwt", "validUntil": Utc::now() + ChronoDuration::minutes(10)}
+                "authenticationToken": {"token": "auth-jwt", "validUntil": Timestamp::now() + SignedDuration::from_mins(10)}
             }))
         })
         .mount(&server)
@@ -147,8 +150,8 @@ async fn ksef_token_authentication_flow() {
         .and(path("/v2/auth/token/redeem"))
         .and(header("authorization", "Bearer auth-jwt"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "accessToken": {"token": "access-jwt", "validUntil": Utc::now() + ChronoDuration::minutes(15)},
-            "refreshToken": {"token": "refresh-jwt", "validUntil": Utc::now() + ChronoDuration::days(7)}
+            "accessToken": {"token": "access-jwt", "validUntil": Timestamp::now() + SignedDuration::from_mins(15)},
+            "refreshToken": {"token": "refresh-jwt", "validUntil": Timestamp::now() + SignedDuration::from_hours(168)}
         })))
         .expect(1)
         .mount(&server)
@@ -174,14 +177,14 @@ async fn failed_authentication_reports_ksef_status() {
         .and(path("/v2/auth/challenge"))
         .respond_with(
             ResponseTemplate::new(200)
-                .set_body_json(json!({"challenge": "c", "timestamp": Utc::now(), "timestampMs": 1})),
+                .set_body_json(json!({"challenge": "c", "timestamp": Timestamp::now(), "timestampMs": 1})),
         )
         .mount(&server)
         .await;
     Mock::given(method("POST"))
         .and(path("/v2/auth/ksef-token"))
         .respond_with(ResponseTemplate::new(202).set_body_json(
-            json!({"referenceNumber": "r", "authenticationToken": {"token": "t", "validUntil": Utc::now()}}),
+            json!({"referenceNumber": "r", "authenticationToken": {"token": "t", "validUntil": Timestamp::now()}}),
         ))
         .mount(&server)
         .await;
@@ -215,7 +218,7 @@ async fn polling_times_out() {
         .await;
     let client = client_for(&server);
     let init: ksef_rs::auth::AuthenticationInit = serde_json::from_value(
-        json!({"referenceNumber": "r", "authenticationToken": {"token": "t", "validUntil": Utc::now()}}),
+        json!({"referenceNumber": "r", "authenticationToken": {"token": "t", "validUntil": Timestamp::now()}}),
     )
     .unwrap();
     let err = client
@@ -235,7 +238,7 @@ async fn expired_access_token_is_refreshed_before_the_call() {
         .and(path("/v2/auth/token/refresh"))
         .and(header("authorization", "Bearer refresh-1"))
         .respond_with(ResponseTemplate::new(200).set_body_json(
-            json!({"accessToken": {"token": "access-2", "validUntil": Utc::now() + ChronoDuration::minutes(15)}}),
+            json!({"accessToken": {"token": "access-2", "validUntil": Timestamp::now() + SignedDuration::from_mins(15)}}),
         ))
         .expect(1)
         .mount(&server)
@@ -249,7 +252,7 @@ async fn expired_access_token_is_refreshed_before_the_call() {
         .await;
 
     let client = client_for(&server);
-    client.set_tokens(Some(tokens(ChronoDuration::seconds(10)))); // inside the 60 s refresh margin
+    client.set_tokens(Some(tokens(SignedDuration::from_secs(10)))); // inside the 60 s refresh margin
     client.rate_limits().await.unwrap();
     let stored = client.tokens().unwrap();
     assert_eq!(stored.access_token.token, "access-2");
@@ -263,7 +266,7 @@ async fn unauthorized_triggers_one_refresh_and_retry() {
         .and(path("/v2/rate-limits"))
         .and(header("authorization", "Bearer access-1"))
         .respond_with(ResponseTemplate::new(401).set_body_json(
-            json!({"title": "Unauthorized", "status": 401, "detail": "expired", "timestamp": Utc::now()}),
+            json!({"title": "Unauthorized", "status": 401, "detail": "expired", "timestamp": Timestamp::now()}),
         ))
         .expect(1)
         .mount(&server)
@@ -271,7 +274,7 @@ async fn unauthorized_triggers_one_refresh_and_retry() {
     Mock::given(method("POST"))
         .and(path("/v2/auth/token/refresh"))
         .respond_with(ResponseTemplate::new(200).set_body_json(
-            json!({"accessToken": {"token": "access-2", "validUntil": Utc::now() + ChronoDuration::minutes(15)}}),
+            json!({"accessToken": {"token": "access-2", "validUntil": Timestamp::now() + SignedDuration::from_mins(15)}}),
         ))
         .expect(1)
         .mount(&server)
@@ -285,7 +288,7 @@ async fn unauthorized_triggers_one_refresh_and_retry() {
         .await;
 
     let client = client_for(&server);
-    client.set_tokens(Some(tokens(ChronoDuration::minutes(15))));
+    client.set_tokens(Some(tokens(SignedDuration::from_mins(15))));
     client.rate_limits().await.unwrap();
 }
 
@@ -306,7 +309,7 @@ async fn logout_clears_tokens() {
         .mount(&server)
         .await;
     let client = client_for(&server);
-    client.set_tokens(Some(tokens(ChronoDuration::minutes(15))));
+    client.set_tokens(Some(tokens(SignedDuration::from_mins(15))));
     client.logout().await.unwrap();
     assert!(client.tokens().is_none());
 }
@@ -340,7 +343,7 @@ async fn retries_after_429_with_retry_after() {
         .mount(&server)
         .await;
     let client = client_for(&server);
-    client.set_tokens(Some(tokens(ChronoDuration::minutes(15))));
+    client.set_tokens(Some(tokens(SignedDuration::from_mins(15))));
     let limits = client.rate_limits().await.unwrap();
     assert_eq!(limits.invoice_send.hour_limit(), None);
 }
@@ -355,7 +358,7 @@ async fn gives_up_after_max_retries() {
         .mount(&server)
         .await;
     let client = client_for(&server);
-    client.set_tokens(Some(tokens(ChronoDuration::minutes(15))));
+    client.set_tokens(Some(tokens(SignedDuration::from_mins(15))));
     let err = client.rate_limits().await.unwrap_err();
     assert!(err.is_rate_limited());
     assert_eq!(err.api_error().unwrap().retry_after, Some(Duration::ZERO));
@@ -371,7 +374,7 @@ async fn does_not_wait_longer_than_max_delay() {
         .mount(&server)
         .await;
     let client = client_for(&server);
-    client.set_tokens(Some(tokens(ChronoDuration::minutes(15))));
+    client.set_tokens(Some(tokens(SignedDuration::from_mins(15))));
     let started = std::time::Instant::now();
     assert!(client.rate_limits().await.unwrap_err().is_rate_limited());
     assert!(started.elapsed() < Duration::from_secs(2));
@@ -386,12 +389,12 @@ async fn api_errors_are_parsed_and_problem_details_requested() {
         .respond_with(ResponseTemplate::new(400).set_body_json(json!({
             "title": "Bad Request", "status": 400, "instance": "/v2/invoices/ksef/1-2-3", "detail": "Validation failed",
             "errors": [{"code": 21405, "description": "Błąd walidacji danych wejściowych.", "details": ["ksefNumber"]}],
-            "timestamp": Utc::now(), "traceId": "trace-123"
+            "timestamp": Timestamp::now(), "traceId": "trace-123"
         })))
         .mount(&server)
         .await;
     let client = client_for(&server);
-    client.set_tokens(Some(tokens(ChronoDuration::minutes(15))));
+    client.set_tokens(Some(tokens(SignedDuration::from_mins(15))));
     let err = client.get_invoice("1-2-3").await.unwrap_err();
     assert!(err.has_code(21405));
     assert_eq!(err.http_status(), Some(400));
@@ -406,7 +409,7 @@ async fn user_agent_is_sent() {
         .and(header("user-agent", concat!("ksef-rs/", env!("CARGO_PKG_VERSION"), " my-erp/1.0")))
         .respond_with(
             ResponseTemplate::new(200)
-                .set_body_json(json!({"challenge": "c", "timestamp": Utc::now(), "timestampMs": 1})),
+                .set_body_json(json!({"challenge": "c", "timestamp": Timestamp::now(), "timestampMs": 1})),
         )
         .expect(1)
         .mount(&server)
@@ -429,7 +432,7 @@ async fn online_session_encrypts_invoice_correctly() {
         .and(body_partial_json(json!({"formCode": {"systemCode": "FA (3)", "schemaVersion": "1-0E", "value": "FA"}, "encryption": {"publicKeyId": "kid-sym"}})))
         .respond_with(move |req: &Request| {
             *ob.lock().unwrap() = Some(serde_json::from_slice(&req.body).unwrap());
-            ResponseTemplate::new(201).set_body_json(json!({"referenceNumber": "20251210-SO-1", "validUntil": Utc::now() + ChronoDuration::hours(12)}))
+            ResponseTemplate::new(201).set_body_json(json!({"referenceNumber": "20251210-SO-1", "validUntil": Timestamp::now() + SignedDuration::from_hours(12)}))
         })
         .expect(1)
         .mount(&server).await;
@@ -448,8 +451,8 @@ async fn online_session_encrypts_invoice_correctly() {
 
     Mock::given(method("GET")).and(path("/v2/sessions/20251210-SO-1/invoices/20251210-EE-1"))
         .respond_with(Sequence(vec![
-            ResponseTemplate::new(200).set_body_json(json!({"ordinalNumber": 1, "referenceNumber": "20251210-EE-1", "invoiceHash": "h", "invoicingDate": Utc::now(), "status": {"code": 150, "description": "Trwa przetwarzanie"}})),
-            ResponseTemplate::new(200).set_body_json(json!({"ordinalNumber": 1, "referenceNumber": "20251210-EE-1", "ksefNumber": "5265877635-20251210-0100001AF629-AF", "invoiceHash": "h", "invoicingDate": Utc::now(), "status": {"code": 200, "description": "Sukces"}})),
+            ResponseTemplate::new(200).set_body_json(json!({"ordinalNumber": 1, "referenceNumber": "20251210-EE-1", "invoiceHash": "h", "invoicingDate": Timestamp::now(), "status": {"code": 150, "description": "Trwa przetwarzanie"}})),
+            ResponseTemplate::new(200).set_body_json(json!({"ordinalNumber": 1, "referenceNumber": "20251210-EE-1", "ksefNumber": "5265877635-20251210-0100001AF629-AF", "invoiceHash": "h", "invoicingDate": Timestamp::now(), "status": {"code": 200, "description": "Sukces"}})),
         ], AtomicUsize::new(0)))
         .mount(&server).await;
 
@@ -461,11 +464,11 @@ async fn online_session_encrypts_invoice_correctly() {
         .await;
 
     let client = client_for(&server);
-    client.set_tokens(Some(tokens(ChronoDuration::minutes(15))));
+    client.set_tokens(Some(tokens(SignedDuration::from_mins(15))));
     let invoice = common::invoice_xml(
         &ksef_rs::Nip::parse("5265877635").unwrap(),
         &ksef_rs::Nip::parse("5260250274").unwrap(),
-        Utc::now().date_naive(),
+        Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::UTC).date(),
         "FV/1",
     );
 
@@ -498,12 +501,12 @@ async fn rejected_invoice_surfaces_validation_details() {
     let server = MockServer::start().await;
     Mock::given(method("GET")).and(path("/v2/sessions/S/invoices/I"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "ordinalNumber": 1, "referenceNumber": "I", "invoiceHash": "h", "invoicingDate": Utc::now(),
+            "ordinalNumber": 1, "referenceNumber": "I", "invoiceHash": "h", "invoicingDate": Timestamp::now(),
             "status": {"code": 450, "description": "Błąd weryfikacji semantyki dokumentu faktury", "details": ["P_15 must equal sum"]}
         })))
         .mount(&server).await;
     let client = client_for(&server);
-    client.set_tokens(Some(tokens(ChronoDuration::minutes(15))));
+    client.set_tokens(Some(tokens(SignedDuration::from_mins(15))));
     match client.wait_for_invoice("S", "I", None).await.unwrap_err() {
         Error::OperationFailed { status, .. } => assert_eq!(status.details, vec!["P_15 must equal sum"]),
         e => panic!("{e:?}"),
@@ -516,9 +519,9 @@ async fn session_upo_is_downloaded_after_processing() {
     let upo_url = format!("{}/upo-blob/U-1", server.uri());
     Mock::given(method("GET")).and(path("/v2/sessions/S"))
         .respond_with(Sequence(vec![
-            ResponseTemplate::new(200).set_body_json(json!({"status": {"code": 170, "description": "Sesja interaktywna zamknięta"}, "dateCreated": Utc::now(), "dateUpdated": Utc::now()})),
-            ResponseTemplate::new(200).set_body_json(json!({"status": {"code": 200, "description": "OK"}, "dateCreated": Utc::now(), "dateUpdated": Utc::now(),
-                "upo": {"pages": [{"referenceNumber": "U-1", "downloadUrl": upo_url, "downloadUrlExpirationDate": Utc::now()}]},
+            ResponseTemplate::new(200).set_body_json(json!({"status": {"code": 170, "description": "Sesja interaktywna zamknięta"}, "dateCreated": Timestamp::now(), "dateUpdated": Timestamp::now()})),
+            ResponseTemplate::new(200).set_body_json(json!({"status": {"code": 200, "description": "OK"}, "dateCreated": Timestamp::now(), "dateUpdated": Timestamp::now(),
+                "upo": {"pages": [{"referenceNumber": "U-1", "downloadUrl": upo_url, "downloadUrlExpirationDate": Timestamp::now()}]},
                 "invoiceCount": 1, "successfulInvoiceCount": 1, "failedInvoiceCount": 0})),
         ], AtomicUsize::new(0)))
         .mount(&server).await;
@@ -528,7 +531,7 @@ async fn session_upo_is_downloaded_after_processing() {
         .mount(&server)
         .await;
     let client = client_for(&server);
-    client.set_tokens(Some(tokens(ChronoDuration::minutes(15))));
+    client.set_tokens(Some(tokens(SignedDuration::from_mins(15))));
     let status = client.wait_for_session("S", None).await.unwrap();
     let page = &status.upo.unwrap().pages[0];
     assert_eq!(client.download_upo(&page.download_url).await.unwrap(), "<UPO/>");
@@ -548,7 +551,7 @@ async fn list_sessions_sends_filters_and_continuation_token() {
         .mount(&server)
         .await;
     let client = client_for(&server);
-    client.set_tokens(Some(tokens(ChronoDuration::minutes(15))));
+    client.set_tokens(Some(tokens(SignedDuration::from_mins(15))));
     let q = ksef_rs::session::SessionsQuery {
         page_size: Some(20),
         statuses: vec![ksef_rs::session::SessionStatusFilter::Succeeded],
@@ -608,7 +611,7 @@ async fn batch_session_uploads_encrypted_parts() {
     let max_part = package.zip_bytes().len().div_ceil(3);
 
     let client = client_for(&server);
-    client.set_tokens(Some(tokens(ChronoDuration::minutes(15))));
+    client.set_tokens(Some(tokens(SignedDuration::from_mins(15))));
     let reference = client
         .send_batch(FormCode::fa3(), &package, &BatchOptions { offline_mode: true, max_part_size: max_part })
         .await
@@ -663,12 +666,12 @@ async fn export_parts_are_verified_and_decrypted() {
         .await;
 
     let client = client_for(&server);
-    client.set_tokens(Some(tokens(ChronoDuration::minutes(15))));
+    client.set_tokens(Some(tokens(SignedDuration::from_mins(15))));
     let filters = ksef_rs::invoices::InvoiceQueryFilters::new(
         ksef_rs::invoices::SubjectType::Subject2,
         ksef_rs::invoices::DateRange::new(
             ksef_rs::invoices::DateType::PermanentStorage,
-            Utc::now() - ChronoDuration::days(1),
+            Timestamp::now() - SignedDuration::from_hours(24),
             None,
         ),
     );
@@ -689,7 +692,7 @@ async fn export_parts_are_verified_and_decrypted() {
         parts_json.push(json!({
             "ordinalNumber": n, "partName": format!("part{n}.zip.aes"), "method": "GET", "url": format!("{}/blob/{n}", server.uri()),
             "partSize": p.len(), "partHash": sha256_base64(p), "encryptedPartSize": enc.len(), "encryptedPartHash": sha256_base64(&enc),
-            "expirationDate": Utc::now() + ChronoDuration::hours(1)
+            "expirationDate": Timestamp::now() + SignedDuration::from_hours(1)
         }));
     }
     parts_json.reverse(); // order must be restored by ordinalNumber
@@ -727,10 +730,10 @@ async fn metadata_query_sends_paging_as_query_params() {
         .mount(&server)
         .await;
     let client = client_for(&server);
-    client.set_tokens(Some(tokens(ChronoDuration::minutes(15))));
+    client.set_tokens(Some(tokens(SignedDuration::from_mins(15))));
     let filters = ksef_rs::invoices::InvoiceQueryFilters::new(
         ksef_rs::invoices::SubjectType::Subject1,
-        ksef_rs::invoices::DateRange::new(ksef_rs::invoices::DateType::Issue, Utc::now(), None),
+        ksef_rs::invoices::DateRange::new(ksef_rs::invoices::DateType::Issue, Timestamp::now(), None),
     );
     let page = client
         .query_invoice_metadata(
@@ -756,7 +759,7 @@ async fn get_invoice_returns_xml() {
         .mount(&server)
         .await;
     let client = client_for(&server);
-    client.set_tokens(Some(tokens(ChronoDuration::minutes(15))));
+    client.set_tokens(Some(tokens(SignedDuration::from_mins(15))));
     assert_eq!(client.get_invoice("5265877635-20251210-0100001AF629-AF").await.unwrap(), "<Faktura/>");
 }
 
@@ -766,7 +769,7 @@ async fn get_invoice_returns_xml() {
 async fn token_generation_validates_input_locally() {
     let server = MockServer::start().await;
     let client = client_for(&server);
-    client.set_tokens(Some(tokens(ChronoDuration::minutes(15))));
+    client.set_tokens(Some(tokens(SignedDuration::from_mins(15))));
     let req = ksef_rs::tokens::GenerateTokenRequest {
         permissions: vec![],
         description: "x".into(),
@@ -784,7 +787,7 @@ async fn token_revoke_and_wait_active() {
             "referenceNumber": "T-1",
             "authorIdentifier": {"type": {"code": "Nip", "rawCode": "Nip", "displayName": "NIP"}, "value": "5265877635"},
             "contextIdentifier": {"type": {"code": "Nip", "rawCode": "Nip", "displayName": "NIP"}, "value": "5265877635"},
-            "description": "ERP", "requestedPermissions": [], "dateCreated": Utc::now(), "validFrom": Utc::now(), "validTo": Utc::now(),
+            "description": "ERP", "requestedPermissions": [], "dateCreated": Timestamp::now(), "validFrom": Timestamp::now(), "validTo": Timestamp::now(),
             "status": {"code": status, "rawCode": status, "displayName": status}
         })
     };
@@ -806,7 +809,7 @@ async fn token_revoke_and_wait_active() {
         .mount(&server)
         .await;
     let client = client_for(&server);
-    client.set_tokens(Some(tokens(ChronoDuration::minutes(15))));
+    client.set_tokens(Some(tokens(SignedDuration::from_mins(15))));
     let t = client.wait_for_token_active("T-1", None).await.unwrap();
     assert_eq!(t.status.code, ksef_rs::tokens::TokenStatus::Active);
     client.revoke_token("T-1").await.unwrap();

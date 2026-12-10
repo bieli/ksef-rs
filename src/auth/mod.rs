@@ -13,7 +13,7 @@
 
 pub mod xades;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 
@@ -32,7 +32,7 @@ pub struct AuthChallenge {
     /// The challenge, valid for 10 minutes.
     pub challenge: String,
     /// Challenge timestamp.
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: Timestamp,
     /// Challenge timestamp in Unix milliseconds (used to encrypt KSeF tokens).
     pub timestamp_ms: i64,
     /// Client IP address as seen by KSeF.
@@ -134,7 +134,7 @@ pub struct AuthenticationMethodInfo {
 #[serde(rename_all = "camelCase")]
 pub struct AuthenticationStatus {
     /// When authentication started.
-    pub start_date: DateTime<Utc>,
+    pub start_date: Timestamp,
     /// Method used.
     pub authentication_method_info: AuthenticationMethodInfo,
     /// Status: `100` in progress, `200` success, `>= 400` failure.
@@ -144,10 +144,10 @@ pub struct AuthenticationStatus {
     pub is_token_redeemed: Option<bool>,
     /// Last refresh of the access token.
     #[serde(default)]
-    pub last_token_refresh_date: Option<DateTime<Utc>>,
+    pub last_token_refresh_date: Option<Timestamp>,
     /// Refresh token expiry.
     #[serde(default)]
-    pub refresh_token_valid_until: Option<DateTime<Utc>>,
+    pub refresh_token_valid_until: Option<Timestamp>,
 }
 
 /// One authentication session (`GET /auth/sessions/rev2`).
@@ -160,7 +160,7 @@ pub struct AuthenticationSession {
     #[serde(default)]
     pub is_current: bool,
     /// When authentication started.
-    pub start_date: DateTime<Utc>,
+    pub start_date: Timestamp,
     /// Method used.
     pub authentication_method_info: AuthenticationMethodInfo,
     /// Status.
@@ -170,10 +170,10 @@ pub struct AuthenticationSession {
     pub is_token_redeemed: Option<bool>,
     /// Last refresh of the access token.
     #[serde(default)]
-    pub last_token_refresh_date: Option<DateTime<Utc>>,
+    pub last_token_refresh_date: Option<Timestamp>,
     /// Refresh token expiry.
     #[serde(default)]
-    pub refresh_token_valid_until: Option<DateTime<Utc>>,
+    pub refresh_token_valid_until: Option<Timestamp>,
 }
 
 /// A page of authentication sessions.

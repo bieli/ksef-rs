@@ -3,7 +3,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::Error;
@@ -58,7 +58,7 @@ pub struct TokenInfo {
     /// The token (JWT).
     pub token: String,
     /// Expiry time.
-    pub valid_until: DateTime<Utc>,
+    pub valid_until: Timestamp,
 }
 
 impl fmt::Debug for TokenInfo {
@@ -69,8 +69,8 @@ impl fmt::Debug for TokenInfo {
 
 impl TokenInfo {
     /// `true` if the token is still valid `margin` from now.
-    pub fn is_valid_for(&self, margin: chrono::Duration) -> bool {
-        self.valid_until - margin > Utc::now()
+    pub fn is_valid_for(&self, margin: std::time::Duration) -> bool {
+        self.valid_until.checked_sub(margin).is_ok_and(|t| t > Timestamp::now())
     }
 }
 
@@ -367,7 +367,7 @@ mod tests {
 
     #[test]
     fn token_info_debug_hides_secret() {
-        let t = TokenInfo { token: "secret.jwt".into(), valid_until: Utc::now() };
+        let t = TokenInfo { token: "secret.jwt".into(), valid_until: Timestamp::now() };
         assert!(!format!("{t:?}").contains("secret"));
     }
 }

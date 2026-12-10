@@ -9,7 +9,7 @@ pub mod online;
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::client::{Auth, KsefClient, PollingOptions, path_segment};
@@ -49,7 +49,7 @@ pub struct UpoPage {
     /// Pre-signed download URL.
     pub download_url: String,
     /// When the URL expires.
-    pub download_url_expiration_date: DateTime<Utc>,
+    pub download_url_expiration_date: Timestamp,
 }
 
 /// UPO of a session.
@@ -68,12 +68,12 @@ pub struct SessionStatus {
     /// Batch: `100` started, `150` processing, `200` processed, `4xx` errors.
     pub status: StatusInfo,
     /// Creation time.
-    pub date_created: DateTime<Utc>,
+    pub date_created: Timestamp,
     /// Last update.
-    pub date_updated: DateTime<Utc>,
+    pub date_updated: Timestamp,
     /// Automatic close time.
     #[serde(default)]
-    pub valid_until: Option<DateTime<Utc>>,
+    pub valid_until: Option<Timestamp>,
     /// Collective UPO, available after the session has been processed.
     #[serde(default)]
     pub upo: Option<Upo>,
@@ -132,18 +132,18 @@ pub struct SessionInvoice {
     pub invoice_file_name: Option<String>,
     /// Acquisition date (legal receipt date).
     #[serde(default)]
-    pub acquisition_date: Option<DateTime<Utc>>,
+    pub acquisition_date: Option<Timestamp>,
     /// When the invoice was received.
-    pub invoicing_date: DateTime<Utc>,
+    pub invoicing_date: Timestamp,
     /// When it was permanently stored.
     #[serde(default)]
-    pub permanent_storage_date: Option<DateTime<Utc>>,
+    pub permanent_storage_date: Option<Timestamp>,
     /// Pre-signed URL of the invoice UPO.
     #[serde(default)]
     pub upo_download_url: Option<String>,
     /// Expiry of `upo_download_url`.
     #[serde(default)]
-    pub upo_download_url_expiration_date: Option<DateTime<Utc>>,
+    pub upo_download_url_expiration_date: Option<Timestamp>,
     /// Online or offline.
     #[serde(default)]
     pub invoicing_mode: Option<InvoicingMode>,
@@ -170,13 +170,13 @@ pub struct SessionsQuery {
     /// Exact session reference number.
     pub reference_number: Option<String>,
     /// Created at or after.
-    pub date_created_from: Option<DateTime<Utc>>,
+    pub date_created_from: Option<Timestamp>,
     /// Created at or before.
-    pub date_created_to: Option<DateTime<Utc>>,
+    pub date_created_to: Option<Timestamp>,
     /// Closed at or after.
-    pub date_closed_from: Option<DateTime<Utc>>,
+    pub date_closed_from: Option<Timestamp>,
     /// Closed at or before.
-    pub date_closed_to: Option<DateTime<Utc>>,
+    pub date_closed_to: Option<Timestamp>,
     /// Status filter.
     pub statuses: Vec<SessionStatusFilter>,
     /// Continuation token from the previous page.
@@ -192,12 +192,12 @@ pub struct SessionSummary {
     /// Status.
     pub status: StatusInfo,
     /// Creation time.
-    pub date_created: DateTime<Utc>,
+    pub date_created: Timestamp,
     /// Last update.
-    pub date_updated: DateTime<Utc>,
+    pub date_updated: Timestamp,
     /// Automatic close time.
     #[serde(default)]
-    pub valid_until: Option<DateTime<Utc>>,
+    pub valid_until: Option<Timestamp>,
     /// Invoices in the session.
     pub total_invoice_count: u32,
     /// Accepted invoices.
@@ -217,8 +217,8 @@ pub struct SessionList {
     pub sessions: Vec<SessionSummary>,
 }
 
-fn rfc3339(d: DateTime<Utc>) -> String {
-    d.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+fn rfc3339(d: Timestamp) -> String {
+    format!("{d:.3}")
 }
 
 impl KsefClient {

@@ -1,6 +1,6 @@
 //! Ministry of Finance public key certificates (`GET /security/public-key-certificates`).
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 
@@ -44,9 +44,9 @@ pub struct PublicKeyCertificate {
     /// Public key identifier (send it back as `publicKeyId`).
     pub public_key_id: String,
     /// Start of validity.
-    pub valid_from: DateTime<Utc>,
+    pub valid_from: Timestamp,
     /// End of validity.
-    pub valid_to: DateTime<Utc>,
+    pub valid_to: Timestamp,
     /// Allowed usages.
     pub usage: Vec<PublicKeyUsage>,
 }

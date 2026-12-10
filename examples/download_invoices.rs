@@ -4,8 +4,8 @@
 //! KSEF_NIP=5265877635 KSEF_TOKEN='...' cargo run --example download_invoices -- ./inbox
 //! ```
 
-use chrono::{Duration, Utc};
 use ksef_rs::invoices::{DateRange, DateType, InvoiceQueryFilters, Page, SubjectType};
+use ksef_rs::jiff::{SignedDuration, Timestamp};
 use ksef_rs::{ContextIdentifier, Environment, KsefClient, Nip};
 
 #[tokio::main]
@@ -19,7 +19,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let filters = InvoiceQueryFilters::new(
         SubjectType::Subject2,
-        DateRange::new(DateType::PermanentStorage, Utc::now() - Duration::days(7), None),
+        DateRange::new(DateType::PermanentStorage, Timestamp::now() - SignedDuration::from_hours(7 * 24), None),
     );
     let mut offset = 0;
     loop {

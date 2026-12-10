@@ -140,8 +140,7 @@ impl KsefClientBuilder {
                 user_agent: self.user_agent,
                 retry: self.retry,
                 polling: self.polling,
-                token_refresh_margin: chrono::Duration::from_std(self.token_refresh_margin)
-                    .unwrap_or_else(|_| chrono::Duration::seconds(60)),
+                token_refresh_margin: self.token_refresh_margin,
                 tokens: RwLock::new(self.tokens),
                 public_keys: RwLock::new(None),
                 refresh_lock: tokio::sync::Mutex::new(()),
@@ -186,7 +185,7 @@ pub(crate) struct Inner {
     user_agent: String,
     retry: RetryPolicy,
     polling: PollingOptions,
-    token_refresh_margin: chrono::Duration,
+    token_refresh_margin: Duration,
     tokens: RwLock<Option<AuthTokens>>,
     public_keys: RwLock<Option<Vec<PublicKeyCertificate>>>,
     refresh_lock: tokio::sync::Mutex<()>,
@@ -320,7 +319,7 @@ impl KsefClient {
 
     /// `true` if a refresh token that has not expired is stored.
     pub fn is_authenticated(&self) -> bool {
-        self.tokens().is_some_and(|t| t.refresh_token.is_valid_for(chrono::Duration::zero()))
+        self.tokens().is_some_and(|t| t.refresh_token.is_valid_for(Duration::ZERO))
     }
 
     /// Returns a valid access token, refreshing it first if it is about to expire.
@@ -339,7 +338,7 @@ impl KsefClient {
         if tokens.access_token.is_valid_for(margin) {
             return Ok(tokens.access_token.token);
         }
-        if !tokens.refresh_token.is_valid_for(chrono::Duration::seconds(5)) {
+        if !tokens.refresh_token.is_valid_for(Duration::from_secs(5)) {
             return Err(Error::NotAuthenticated);
         }
         Ok(self.refresh_access_token().await?.token)
@@ -362,7 +361,7 @@ impl KsefClient {
 
     fn cached_certificate(&self, usage: PublicKeyUsage) -> Option<(Vec<u8>, String)> {
         let cache = self.inner.public_keys.read().ok()?;
-        let now = chrono::Utc::now();
+        let now = jiff::Timestamp::now();
         cache
             .as_ref()?
             .iter()
@@ -465,7 +464,7 @@ impl KsefClient {
 
             if status == StatusCode::UNAUTHORIZED && matches!(req.auth, Auth::Access) && !refreshed_after_401 {
                 refreshed_after_401 = true;
-                if self.tokens().is_some_and(|t| t.refresh_token.is_valid_for(chrono::Duration::seconds(5))) {
+                if self.tokens().is_some_and(|t| t.refresh_token.is_valid_for(Duration::from_secs(5))) {
                     let _guard = self.inner.refresh_lock.lock().await;
                     self.refresh_access_token().await?;
                     continue;
@@ -557,8 +556,8 @@ fn parse_retry_after(headers: &HeaderMap) -> Option<Duration> {
     if let Ok(secs) = value.parse::<u64>() {
         return Some(Duration::from_secs(secs));
     }
-    let date = chrono::DateTime::parse_from_rfc2822(value).ok()?;
-    (date.with_timezone(&chrono::Utc) - chrono::Utc::now()).to_std().ok().or(Some(Duration::ZERO))
+    let date = jiff::fmt::rfc2822::DateTimeParser::new().parse_timestamp(value).ok()?;
+    Duration::try_from(date.duration_since(jiff::Timestamp::now())).ok().or(Some(Duration::ZERO))
 }
 
 /// Percent-encodes a value used as a URL path segment.
@@ -579,6 +578,16 @@ mod tests {
         assert_eq!(parse_retry_after(&h), Some(Duration::ZERO), "dates in the past mean retry now");
         h.insert(RETRY_AFTER, HeaderValue::from_static("soon"));
         assert_eq!(parse_retry_after(&h), None);
+    }
+
+    #[test]
+    fn retry_after_future_http_date() {
+        let at = jiff::Timestamp::now() + jiff::SignedDuration::from_secs(120);
+        let value = jiff::fmt::rfc2822::DateTimePrinter::new().timestamp_to_rfc9110_string(&at).unwrap();
+        let mut h = HeaderMap::new();
+        h.insert(RETRY_AFTER, HeaderValue::from_str(&value).unwrap());
+        let delay = parse_retry_after(&h).unwrap();
+        assert!(delay > Duration::from_secs(100) && delay <= Duration::from_secs(120), "{value} -> {delay:?}");
     }
 
     #[test]
