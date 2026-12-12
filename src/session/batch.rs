@@ -12,10 +12,11 @@
 use std::collections::HashMap;
 use std::io::{Cursor, Write as _};
 
+use bytes::Bytes;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 
-use crate::client::{Auth, KsefClient, path_segment};
+use crate::client::{KsefClient, path_segment};
 use crate::crypto::{FileMetadata, SymmetricKey};
 use crate::model::{CompressionType, EncryptionInfo, FormCode};
 use crate::security::PublicKeyUsage;
@@ -37,6 +38,7 @@ pub struct BatchPackage {
 
 /// An invoice inside a [`BatchPackage`].
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct PackagedInvoice {
     /// File name inside the ZIP.
     pub file_name: String,
@@ -65,14 +67,14 @@ impl BatchPackage {
             if !names.insert(name.clone()) {
                 return Err(Error::InvalidInput(format!("duplicate file name `{name}` in batch package")));
             }
-            writer.start_file(name.as_str(), options)?;
+            writer.start_file(name.as_str(), options).map_err(|e| Error::Zip(e.into()))?;
             writer.write_all(data.as_ref())?;
             listed.push(PackagedInvoice { file_name: name, invoice_hash: crate::crypto::sha256_base64(data.as_ref()) });
         }
         if listed.is_empty() {
             return Err(Error::InvalidInput("batch package must contain at least one invoice".into()));
         }
-        let zip = writer.finish()?.into_inner();
+        let zip = writer.finish().map_err(|e| Error::Zip(e.into()))?.into_inner();
         Ok(Self { zip, invoices: listed })
     }
 
@@ -144,6 +146,7 @@ struct OpenBatchSessionResponse {
 /// Where and how to upload one part (returned by KSeF).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct PartUploadRequest {
     /// Part number (1-based).
     pub ordinal_number: u32,
@@ -161,7 +164,7 @@ pub struct PartUploadRequest {
 pub struct BatchSession {
     client: KsefClient,
     reference_number: String,
-    parts: Vec<(Vec<u8>, PartUploadRequest)>,
+    parts: Vec<(Bytes, PartUploadRequest)>,
 }
 
 /// Splits `data` into `ceil(len / max)` parts of nearly equal size.
@@ -202,7 +205,7 @@ impl KsefClient {
 
         let key = SymmetricKey::generate();
         let (cert, key_id) = self.encryption_certificate(PublicKeyUsage::SymmetricKeyEncryption).await?;
-        let encrypted: Vec<Vec<u8>> = raw_parts.iter().map(|p| key.encrypt(p)).collect();
+        let encrypted: Vec<Bytes> = raw_parts.iter().map(|p| key.encrypt(p).into()).collect();
         let whole = FileMetadata::of(zip);
         let body = OpenBatchSessionRequest {
             form_code: &form_code,
@@ -267,7 +270,7 @@ impl BatchSession {
         for (data, upload) in &self.parts {
             let method = Method::from_bytes(upload.method.as_bytes())
                 .map_err(|_| Error::Integrity(format!("invalid upload method `{}`", upload.method)))?;
-            let mut req = self.client.request_absolute(method, &upload.url, Auth::None);
+            let mut req = self.client.request_absolute(method, &upload.url);
             for (k, v) in &upload.headers {
                 req = req.header_dyn(k, v);
             }

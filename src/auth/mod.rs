@@ -28,6 +28,7 @@ pub use xades::{AuthTokenRequest, SubjectIdentifierType, XadesSigner};
 /// Response of `POST /auth/challenge`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct AuthChallenge {
     /// The challenge, valid for 10 minutes.
     pub challenge: String,
@@ -79,6 +80,7 @@ struct InitTokenAuthenticationRequest<'a> {
 /// Response of `POST /auth/ksef-token` and `POST /auth/xades-signature`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct AuthenticationInit {
     /// Reference number of the authentication operation.
     pub reference_number: String,
@@ -93,6 +95,7 @@ pub struct AuthenticationInit {
 /// `raw_code` keeps the original string.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Coded<T> {
     /// Parsed code.
     pub code: T,
@@ -120,6 +123,7 @@ pub enum AuthenticationMethodCategory {
 /// How the subject authenticated.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct AuthenticationMethodInfo {
     /// Method category.
     pub category: Coded<AuthenticationMethodCategory>,
@@ -132,6 +136,7 @@ pub struct AuthenticationMethodInfo {
 /// Status of an authentication operation (`GET /auth/rev2/{referenceNumber}`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct AuthenticationStatus {
     /// When authentication started.
     pub start_date: Timestamp,
@@ -153,6 +158,7 @@ pub struct AuthenticationStatus {
 /// One authentication session (`GET /auth/sessions/rev2`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct AuthenticationSession {
     /// Reference number (use it to revoke the session).
     pub reference_number: String,
@@ -179,6 +185,7 @@ pub struct AuthenticationSession {
 /// A page of authentication sessions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct AuthenticationSessionList {
     /// Token for the next page (pass it back to get more).
     #[serde(default)]
@@ -236,7 +243,7 @@ impl KsefClient {
             public_key_id: Some(key_id),
             authorization_policy: policy,
         };
-        self.send_json(self.request(Method::POST, "/auth/ksef-token", Auth::None).json(&body)?).await
+        self.send_json(self.request(Method::POST, "/auth/ksef-token", Auth::None).json(&body)?.secret_response()).await
     }
 
     /// `POST /auth/xades-signature`: submits a signed `AuthTokenRequest` XML.
@@ -251,7 +258,8 @@ impl KsefClient {
         let req = self
             .request(Method::POST, "/auth/xades-signature", Auth::None)
             .query_opt("verifyCertificateChain", verify_certificate_chain)
-            .xml(signed_xml.to_owned());
+            .xml(signed_xml.to_owned())
+            .secret_response();
         self.send_json(req).await
     }
 
@@ -278,7 +286,9 @@ impl KsefClient {
     /// access and refresh tokens, and stores them in the client. This works
     /// only once per authentication.
     pub async fn redeem_tokens(&self, init: &AuthenticationInit) -> Result<AuthTokens> {
-        let req = self.request(Method::POST, "/auth/token/redeem", Auth::Bearer(&init.authentication_token.token));
+        let req = self
+            .request(Method::POST, "/auth/token/redeem", Auth::Bearer(&init.authentication_token.token))
+            .secret_response();
         let tokens: AuthTokens = self.send_json(req).await?;
         self.set_tokens(Some(tokens.clone()));
         Ok(tokens)
@@ -288,13 +298,12 @@ impl KsefClient {
     /// refresh token. Called automatically when needed.
     pub async fn refresh_access_token(&self) -> Result<TokenInfo> {
         let tokens = self.tokens().ok_or(Error::NotAuthenticated)?;
-        let req = self.request(Method::POST, "/auth/token/refresh", Auth::Bearer(&tokens.refresh_token.token));
+        let req = self
+            .request(Method::POST, "/auth/token/refresh", Auth::Bearer(&tokens.refresh_token.token))
+            .secret_response();
         // Boxed: `execute` may call this method, which calls `execute` again.
         let resp: RefreshResponse = Box::pin(self.send_json(req)).await?;
-        self.set_tokens(Some(AuthTokens {
-            access_token: resp.access_token.clone(),
-            refresh_token: tokens.refresh_token,
-        }));
+        self.store_refreshed(&tokens.refresh_token, resp.access_token.clone());
         Ok(resp.access_token)
     }
 

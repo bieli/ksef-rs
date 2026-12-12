@@ -25,7 +25,7 @@ pub enum Error {
 
     /// Transport-level failure (DNS, TLS, connection, timeout, ...).
     #[error("HTTP transport error: {0}")]
-    Http(#[from] reqwest::Error),
+    Http(#[source] reqwest::Error),
 
     /// The response body could not be decoded.
     #[error("failed to decode KSeF response: {source}; body: {body}")]
@@ -33,7 +33,8 @@ pub enum Error {
         /// Underlying serde error.
         #[source]
         source: serde_json::Error,
-        /// The (possibly truncated) raw body, for diagnostics.
+        /// The (possibly truncated) raw body, for diagnostics. Redacted for
+        /// responses that carry credentials.
         body: String,
     },
 
@@ -80,7 +81,7 @@ pub enum Error {
     /// Building a ZIP package failed.
     #[cfg(feature = "batch")]
     #[error("ZIP error: {0}")]
-    Zip(#[from] zip::result::ZipError),
+    Zip(#[source] Box<dyn std::error::Error + Send + Sync>),
 
     /// I/O error while building a package.
     #[error("I/O error: {0}")]
@@ -118,6 +119,7 @@ impl Error {
 
 /// A normalised KSeF API error.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ApiError {
     /// HTTP status code.
     pub status: u16,
@@ -139,6 +141,7 @@ pub struct ApiError {
 
 /// One entry of the KSeF error list.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ApiErrorDetail {
     /// Numeric KSeF code, e.g. `21405`.
     pub code: Option<i32>,
@@ -280,7 +283,7 @@ impl ApiError {
     }
 }
 
-fn truncate(s: &str, max: usize) -> String {
+pub(crate) fn truncate(s: &str, max: usize) -> String {
     if s.len() <= max {
         return s.to_owned();
     }
@@ -289,6 +292,17 @@ fn truncate(s: &str, max: usize) -> String {
         end -= 1;
     }
     format!("{}…", &s[..end])
+}
+
+impl From<reqwest::Error> for Error {
+    /// Drops the query string of the URL kept in the error: for pre-signed
+    /// URLs it is a credential, and errors tend to end up in logs.
+    fn from(mut e: reqwest::Error) -> Self {
+        if let Some(url) = e.url_mut() {
+            url.set_query(None);
+        }
+        Self::Http(e)
+    }
 }
 
 impl From<ApiError> for Error {

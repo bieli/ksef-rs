@@ -9,6 +9,7 @@ use crate::client::KsefClient;
 /// "no limit"; [`RateLimit::second_limit`] and friends return it as `None`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct RateLimit {
     /// Requests per second (`-1` = unlimited).
     pub per_second: i32,
@@ -39,6 +40,7 @@ impl RateLimit {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[allow(missing_docs)]
+#[non_exhaustive]
 pub struct RateLimits {
     pub online_session: RateLimit,
     pub online_session_close: RateLimit,
@@ -65,6 +67,7 @@ pub struct RateLimits {
 /// Session size limits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct SessionLimits {
     /// Max invoice size (MB).
     #[serde(rename = "maxInvoiceSizeInMB")]
@@ -79,6 +82,7 @@ pub struct SessionLimits {
 /// Limits of the current context (`GET /limits/context`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct ContextLimits {
     /// Online sessions.
     pub online_session: SessionLimits,

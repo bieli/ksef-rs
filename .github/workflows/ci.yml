@@ -41,7 +41,7 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy --all-targets ${{ matrix.features }} -- -D warnings
+      - run: cargo clippy --all-targets --locked ${{ matrix.features }} -- -D warnings
 
   test:
     name: test (${{ matrix.os }}, ${{ matrix.features }})
@@ -57,7 +57,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       # Unit tests, offline mock-server integration tests and doctests.
       # Live tests against KSeF TEST run in live-tests.yml.
-      - run: cargo test ${{ matrix.features }}
+      - run: cargo test --locked ${{ matrix.features }}
 
   msrv:
     name: MSRV (1.89)
@@ -67,8 +67,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.89
       - uses: Swatinem/rust-cache@v2
       # Only the library is checked: dev-dependencies may require a newer compiler.
-      - run: cargo check --lib --all-features
-      - run: cargo check --lib --no-default-features
+      - run: cargo check --lib --locked --all-features
+      - run: cargo check --lib --locked --no-default-features
 
   docs:
     name: docs
@@ -98,7 +98,7 @@ jobs:
           components: llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@cargo-llvm-cov
-      - run: cargo llvm-cov --all-features --lcov --output-path lcov.info
+      - run: cargo llvm-cov --locked --all-features --lcov --output-path lcov.info
       - run: cargo llvm-cov report --summary-only >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:

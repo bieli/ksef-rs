@@ -58,6 +58,7 @@ pub struct SendInvoiceOptions<'a> {
 
 /// Result of sending one invoice.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SentInvoice {
     /// Reference number of the invoice within the session.
     pub reference_number: String,

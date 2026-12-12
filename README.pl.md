@@ -57,13 +57,13 @@ testowym KSeF.
 | Uprawnienia | Nadawanie uprawnień osobom (PESEL/NIP) i podmiotom, np. biurom rachunkowym (NIP), odbieranie, status operacji, lista własnych uprawnień |
 | Limity | Limity API oraz limity kontekstu |
 | Kody QR | Link weryfikacyjny KOD I (render SVG z funkcją `qr`) |
-| Jakość | `#![forbid(unsafe_code)]`, clippy pedantic, klient `Send + Sync + Clone`, sekrety ukryte w `Debug` i zerowane w pamięci, enumy odporne na nowe wartości API, MSRV 1.89 |
+| Jakość | `#![forbid(unsafe_code)]`, clippy pedantic, klient `Send + Sync + Clone`, sekrety ukryte w `Debug`, klucze AES zerowane w pamięci, enumy odporne na nowe wartości API, MSRV 1.89 |
 
 ## Instalacja
 
 ```toml
 [dependencies]
-ksef-rs = "0.1"
+ksef-rs = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -72,7 +72,10 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 | `batch` | ✅ | Sesje wsadowe (dodaje bibliotekę `zip`) |
 | `qr` | ❌ | Generowanie kodów QR jako SVG (dodaje bibliotekę `qrcode`) |
 
-TLS zapewnia `rustls`, więc OpenSSL ani inne biblioteki systemowe nie są potrzebne.
+TLS zapewnia `rustls`, więc OpenSSL nie jest potrzebny (kompilacja jego
+modułu kryptograficznego wymaga kompilatora C). Certyfikaty serwerów są
+sprawdzane z magazynem zaufanych certyfikatów systemu operacyjnego:
+w minimalnych kontenerach zainstaluj pakiet `ca-certificates`.
 
 ## Szybki start
 
@@ -152,6 +155,7 @@ albo certyfikatu KSeF. Klucz musi być w formacie PKCS#8 PEM/DER (RSA ≥ 2048
 lub ECDSA P-256). Konwersja pliku `.p12`:
 
 ```bash
+# cert.pem może zawierać cały łańcuch, certyfikat pasujący do klucza jest wybierany automatycznie
 openssl pkcs12 -in cert.p12 -nokeys -out cert.pem
 openssl pkcs12 -in cert.p12 -nocerts -nodes | openssl pkcs8 -topk8 -nocrypt -out key.pem
 ```
@@ -333,7 +337,8 @@ use std::time::Duration;
 use ksef_rs::{Environment, KsefClient, PollingOptions, RetryPolicy};
 let client = KsefClient::builder(Environment::Production)
     .user_agent("moj-erp/2.3")
-    .timeout(Duration::from_secs(30))
+    .timeout(Duration::from_secs(30))            // pojedyncze żądanie API
+    .transfer_timeout(Duration::from_secs(1200)) // pojedyncza część paczki lub eksportu
     .retry_policy(RetryPolicy { max_retries: 5, ..RetryPolicy::default() })
     .polling(PollingOptions { interval: Duration::from_secs(2), timeout: Duration::from_secs(600) })
     .build()?;
@@ -348,7 +353,8 @@ Logowanie odbywa się przez [`tracing`](https://docs.rs/tracing)
 * Tokeny KSeF, tokeny dostępowe i odświeżające oraz klucze prywatne są
   sekretami. Trzymaj je w menedżerze sekretów, nie w kodzie. Typy tej
   biblioteki pokazują w `Debug` gwiazdki (`***`) zamiast sekretów, a klucze
-  AES są zerowane przy zwalnianiu pamięci.
+  AES są zerowane przy zwalnianiu pamięci. Komunikaty błędów i logi nie
+  zawierają tokenów ani podpisów z podpisanych adresów URL.
 * Do szyfrowania używane są wyłącznie klucze publiczne Ministerstwa Finansów
   pobrane przez TLS z wybranego środowiska. Są przechowywane w pamięci
   podręcznej i odświeżane po wygaśnięciu.
@@ -397,9 +403,9 @@ Jeszcze niezaimplementowane (zapraszamy do współpracy):
   Linux/macOS/Windows, MSRV, dokumentacja, `cargo-deny`, pokrycie kodu
   i próbne pakowanie.
 * **Wydania** są automatyczne: zaktualizuj `version` w `Cargo.toml`
-  i `CHANGELOG.md`, a potem wypchnij tag `vX.Y.Z`. Workflow `release` sprawdza
+  i `CHANGELOG.md` na gałęzi `main`, a potem wypchnij tag `vX.Y.Z`. Workflow `release` sprawdza
   kod, publikuje na [crates.io](https://crates.io/crates/ksef-rs) (Trusted
-  Publishing albo sekret `CARGO_REGISTRY_TOKEN`) i tworzy wydanie na GitHubie.
+  Publishing albo sekret `CRATES_TOKEN`) i tworzy wydanie na GitHubie.
 * Wersjonowanie zgodne z [SemVer](https://semver.org/lang/pl/). Zmiany opisuje [CHANGELOG.md](CHANGELOG.md).
 
 ## Licencja

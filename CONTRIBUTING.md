@@ -25,5 +25,8 @@ issues. The KSeF TEST environment is shared by all integrators.
 ## Releasing (maintainers)
 
 1. Move the `Unreleased` entries in `CHANGELOG.md` to a new `## [X.Y.Z]` section and bump `version` in `Cargo.toml`.
-2. Commit, then `git tag vX.Y.Z && git push origin vX.Y.Z`.
-3. The `Release` workflow checks the tag, the changelog, fmt, clippy, tests and semver, then publishes to crates.io and creates the GitHub release.
+2. Get the commit onto `main`, then `git tag vX.Y.Z && git push origin vX.Y.Z`. Tags on other branches are rejected.
+3. The `Release` workflow checks the tag, the changelog, fmt, clippy, tests and semver, then publishes to crates.io and creates the GitHub release. Versions like `1.0.0-rc.1` become GitHub pre-releases.
+
+crates.io credentials: the secret `CRATES_TOKEN` in the GitHub environment `crates-io` (or in the repository), or Trusted
+Publishing. Details are at the top of `.github/workflows/release.yml`.

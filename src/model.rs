@@ -15,6 +15,7 @@ use crate::Error;
 /// export, are final without being a success).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct StatusInfo {
     /// Numeric status code.
     pub code: i32,

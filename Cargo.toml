@@ -1,6 +1,6 @@
 [package]
 name = "ksef-rs"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.89"
 description = "Async Rust client for KSeF 2.0 - the Polish National e-Invoice System (Krajowy System e-Faktur) run by the Ministry of Finance"
@@ -25,19 +25,20 @@ qr = ["dep:qrcode"]
 [dependencies]
 aes = "0.9"
 base64 = "0.23"
+bytes = "1"
 cbc = { version = "0.2", features = ["alloc", "block-padding"] }
 jiff = { version = "1", default-features = false, features = ["std", "serde"] }
 der = { version = "0.8", features = ["alloc", "std"] }
 p256 = { version = "0.14", features = ["ecdsa", "pkcs8", "pem"] }
 pkcs8 = { version = "0.11", features = ["pem", "std"] }
 rand = "0.10"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "http2"] }
+reqwest = { version = "0.13", default-features = false, features = ["http2", "query", "rustls"] }
 rsa = { version = "0.10", features = ["pkcs1v15"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = { version = "0.11", features = ["oid"] }
 thiserror = "2"
-tokio = { version = "1", features = ["time"] }
+tokio = { version = "1", features = ["sync", "time"] }
 tracing = "0.1"
 url = "2"
 x509-cert = { version = "0.3", features = ["pem", "std"] }
@@ -50,7 +51,6 @@ rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"]
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 wiremock = "0.6"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-rand = "0.10"
 
 [lints.rust]
 unsafe_code = "forbid"

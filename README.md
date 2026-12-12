@@ -57,13 +57,13 @@ against the real KSeF TEST environment.
 | Permissions | Grant permissions to people (PESEL/NIP) and to entities such as accounting offices (NIP), revoke, check operation status, query your own permissions |
 | Limits | API rate limits and context limits |
 | QR codes | KOD I verification link (`qr`-feature SVG rendering) |
-| Quality | `#![forbid(unsafe_code)]`, clippy pedantic, `Send + Sync + Clone` client, secrets redacted in `Debug` and zeroised on drop, forward-compatible enums, MSRV 1.89 |
+| Quality | `#![forbid(unsafe_code)]`, clippy pedantic, `Send + Sync + Clone` client, secrets redacted in `Debug`, AES keys zeroised on drop, forward-compatible enums, MSRV 1.89 |
 
 ## Installation
 
 ```toml
 [dependencies]
-ksef-rs = "0.1"
+ksef-rs = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -72,7 +72,9 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 | `batch` | ✅ | Batch sessions (adds the `zip` crate) |
 | `qr` | ❌ | Render QR codes as SVG (adds the `qrcode` crate) |
 
-TLS is provided by `rustls`. No OpenSSL or other system libraries are needed.
+TLS is provided by `rustls`, so OpenSSL is not needed (building its crypto
+backend takes a C compiler). Server certificates are checked against the trust
+store of the operating system: in minimal containers install `ca-certificates`.
 
 ## Quick start
 
@@ -151,6 +153,7 @@ company seal (`organizationIdentifier = VATPL-<NIP>`) or a KSeF certificate.
 Keys must be PKCS#8 PEM/DER (RSA ≥ 2048 or ECDSA P-256). To convert a `.p12` file:
 
 ```bash
+# cert.pem may contain the whole chain, the certificate of the key is picked automatically
 openssl pkcs12 -in cert.p12 -nokeys -out cert.pem
 openssl pkcs12 -in cert.p12 -nocerts -nodes | openssl pkcs8 -topk8 -nocrypt -out key.pem
 ```
@@ -328,7 +331,8 @@ use std::time::Duration;
 use ksef_rs::{Environment, KsefClient, PollingOptions, RetryPolicy};
 let client = KsefClient::builder(Environment::Production)
     .user_agent("my-erp/2.3")
-    .timeout(Duration::from_secs(30))
+    .timeout(Duration::from_secs(30))            // a single API request
+    .transfer_timeout(Duration::from_secs(1200)) // a single batch/export part
     .retry_policy(RetryPolicy { max_retries: 5, ..RetryPolicy::default() })
     .polling(PollingOptions { interval: Duration::from_secs(2), timeout: Duration::from_secs(600) })
     .build()?;
@@ -343,6 +347,8 @@ Secrets are never logged.
 * KSeF tokens, access/refresh tokens and private keys are secrets: keep them
   in a secrets manager, not in source code. `Debug` output of this crate's
   types shows `***` instead of secrets, and AES keys are zeroised on drop.
+  Error messages and logs contain neither tokens nor the signatures of
+  pre-signed URLs.
 * Only the Ministry of Finance public keys downloaded over TLS from the
   selected environment are used for encryption. They are cached and
   refreshed when they expire.
@@ -389,9 +395,9 @@ Not implemented yet (contributions welcome):
 * CI runs on every push and PR: fmt, clippy (3 feature sets), tests on
   Linux/macOS/Windows, MSRV, docs, `cargo-deny`, coverage and a packaging dry run.
 * **Releases** are automated: update `version` in `Cargo.toml` and
-  `CHANGELOG.md`, then push a tag `vX.Y.Z`. The `release` workflow verifies,
+  `CHANGELOG.md` on `main`, then push a tag `vX.Y.Z`. The `release` workflow verifies,
   publishes to [crates.io](https://crates.io/crates/ksef-rs) (Trusted Publishing or
-  a `CARGO_REGISTRY_TOKEN` secret) and creates a GitHub release.
+  a `CRATES_TOKEN` secret) and creates a GitHub release.
 * Versioning follows [SemVer](https://semver.org/). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
