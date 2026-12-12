@@ -37,6 +37,7 @@ pub enum PersonPermission {
 /// How a person is identified.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "value")]
+#[non_exhaustive]
 pub enum PersonIdentifier {
     /// NIP of a sole trader.
     Nip(String),
@@ -172,6 +173,7 @@ pub struct PersonalPermissionsQuery {
 /// One of your own permissions.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct PersonalPermission {
     /// Permission id (use it to revoke).
     pub id: String,
@@ -193,6 +195,7 @@ pub struct PersonalPermission {
 /// Result of [`KsefClient::query_personal_permissions`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct PersonalPermissionsPage {
     /// Permissions.
     pub permissions: Vec<PersonalPermission>,

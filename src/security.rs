@@ -35,6 +35,7 @@ impl PublicKeyUsage {
 /// A public key certificate published by the Ministry of Finance.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct PublicKeyCertificate {
     /// DER certificate, standard Base64.
     pub certificate: String,

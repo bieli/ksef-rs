@@ -13,10 +13,10 @@ use std::fmt::Write as _;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use der::{Decode, DecodePem};
+use der::Decode;
 use jiff::Timestamp;
 use p256::ecdsa::signature::Signer as _;
-use pkcs8::DecodePrivateKey;
+use pkcs8::{DecodePrivateKey, EncodePublicKey as _};
 use rsa::PrivateKey;
 use sha2::Sha256;
 
@@ -40,6 +40,7 @@ const SIGNED_PROPERTIES_ID: &str = "SignedProperties";
 
 /// How KSeF identifies the signer from the certificate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum SubjectIdentifierType {
     /// NIP or PESEL read from the certificate subject (`serialNumber` or
     /// `organizationIdentifier` attribute).
@@ -109,6 +110,23 @@ enum SigningKey {
     EcP256(p256::ecdsa::SigningKey),
 }
 
+impl SigningKey {
+    /// `true` if `cert` was issued for this key.
+    fn matches(&self, cert: &x509_cert::Certificate) -> Result<bool> {
+        let public = match self {
+            Self::Rsa(k) => {
+                let k: &PrivateKey = k.as_ref().as_ref();
+                k.to_public_key().to_public_key_der()
+            }
+            Self::EcP256(k) => k.verifying_key().to_public_key_der(),
+        }
+        .map_err(|e| Error::Crypto(format!("cannot encode the public key: {e}")))?;
+        let certified = der::Encode::to_der(cert.tbs_certificate().subject_public_key_info())
+            .map_err(|e| Error::Crypto(format!("invalid SubjectPublicKeyInfo: {e}")))?;
+        Ok(public.as_bytes() == certified)
+    }
+}
+
 /// Signs `AuthTokenRequest` documents with a certificate and its private key.
 pub struct XadesSigner {
     cert_der: Vec<u8>,
@@ -137,16 +155,19 @@ impl std::fmt::Debug for XadesSigner {
 impl XadesSigner {
     /// Loads a PEM certificate and a PEM PKCS#8 private key (`BEGIN PRIVATE KEY`).
     ///
+    /// `certificate_pem` may hold a whole chain, as exported from most `.p12`
+    /// files. The certificate that belongs to the private key is used.
+    ///
     /// To convert a `.p12`/`.pfx` file:
     /// `openssl pkcs12 -in cert.p12 -nokeys -out cert.pem` and
     /// `openssl pkcs12 -in cert.p12 -nocerts -nodes | openssl pkcs8 -topk8 -nocrypt -out key.pem`.
     ///
     /// # Errors
-    /// [`Error::Crypto`] if the certificate or key cannot be parsed, or the key type is unsupported.
+    /// [`Error::Crypto`] if the certificate or key cannot be parsed, the key type
+    /// is unsupported, or no certificate belongs to the key.
     pub fn from_pem(certificate_pem: &str, private_key_pem: &str) -> Result<Self> {
-        let cert = x509_cert::Certificate::from_pem(certificate_pem.as_bytes())
+        let chain = x509_cert::Certificate::load_pem_chain(certificate_pem.as_bytes())
             .map_err(|e| Error::Crypto(format!("invalid PEM certificate: {e}")))?;
-        let cert_der = der::Encode::to_der(&cert).map_err(|e| Error::Crypto(e.to_string()))?;
         let key = if let Ok(k) = PrivateKey::from_pkcs8_pem(private_key_pem) {
             SigningKey::Rsa(Box::new(rsa::pkcs1v15::SigningKey::<Sha256>::new(k)))
         } else if let Ok(k) = p256::ecdsa::SigningKey::from_pkcs8_pem(private_key_pem) {
@@ -154,13 +175,20 @@ impl XadesSigner {
         } else {
             return Err(Error::Crypto("private key must be PKCS#8 PEM, RSA or ECDSA P-256".into()));
         };
-        Self::new(cert_der, key)
+        for cert in &chain {
+            if key.matches(cert)? {
+                let cert_der = der::Encode::to_der(cert).map_err(|e| Error::Crypto(e.to_string()))?;
+                return Ok(Self::new(cert_der, cert, key));
+            }
+        }
+        Err(key_mismatch())
     }
 
     /// Loads a DER certificate and a DER PKCS#8 private key.
     ///
     /// # Errors
-    /// [`Error::Crypto`] if parsing fails or the key type is unsupported.
+    /// [`Error::Crypto`] if parsing fails, the key type is unsupported, or the
+    /// certificate does not belong to the key.
     pub fn from_der(certificate_der: &[u8], private_key_der: &[u8]) -> Result<Self> {
         let key = if let Ok(k) = PrivateKey::from_pkcs8_der(private_key_der) {
             SigningKey::Rsa(Box::new(rsa::pkcs1v15::SigningKey::<Sha256>::new(k)))
@@ -169,15 +197,18 @@ impl XadesSigner {
         } else {
             return Err(Error::Crypto("private key must be PKCS#8 DER, RSA or ECDSA P-256".into()));
         };
-        Self::new(certificate_der.to_vec(), key)
+        let cert = x509_cert::Certificate::from_der(certificate_der)
+            .map_err(|e| Error::Crypto(format!("invalid certificate: {e}")))?;
+        if !key.matches(&cert)? {
+            return Err(key_mismatch());
+        }
+        Ok(Self::new(certificate_der.to_vec(), &cert, key))
     }
 
-    fn new(cert_der: Vec<u8>, key: SigningKey) -> Result<Self> {
-        let cert = x509_cert::Certificate::from_der(&cert_der)
-            .map_err(|e| Error::Crypto(format!("invalid certificate: {e}")))?;
+    fn new(cert_der: Vec<u8>, cert: &x509_cert::Certificate, key: SigningKey) -> Self {
         let issuer_name = cert.tbs_certificate().issuer().to_string();
         let serial_decimal = big_endian_to_decimal(cert.tbs_certificate().serial_number().as_bytes());
-        Ok(Self { cert_der, issuer_name, serial_decimal, key })
+        Self { cert_der, issuer_name, serial_decimal, key }
     }
 
     /// The certificate in DER form.
@@ -276,6 +307,10 @@ impl XadesSigner {
         x.push_str("</xades:SignedSignatureProperties></xades:SignedProperties>");
         x
     }
+}
+
+fn key_mismatch() -> Error {
+    Error::Crypto("the certificate does not belong to the private key".into())
 }
 
 /// `ds:SignedInfo`; `apex = true` renders the canonical form used for signing.
@@ -475,6 +510,43 @@ mod tests {
         let sig = p256::ecdsa::Signature::from_slice(&sig_bytes).unwrap();
         let vk = *p256::ecdsa::SigningKey::from_pkcs8_pem(&key.serialize_pem()).unwrap().verifying_key();
         vk.verify(si.as_bytes(), &sig).unwrap();
+    }
+
+    /// A leaf certificate, its CA certificate and the leaf key, all PEM.
+    fn issued_certificate() -> (String, String, String) {
+        let ca_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
+        let mut ca = rcgen::CertificateParams::new(Vec::<String>::new()).unwrap();
+        ca.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+        ca.distinguished_name.push(rcgen::DnType::CommonName, "Test CA");
+        let ca_pem = ca.self_signed(&ca_key).unwrap().pem();
+
+        let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
+        let mut leaf = rcgen::CertificateParams::new(Vec::<String>::new()).unwrap();
+        leaf.distinguished_name.push(rcgen::DnType::CommonName, "Leaf");
+        let leaf_pem = leaf.signed_by(&key, &rcgen::Issuer::new(ca, ca_key)).unwrap().pem();
+        (leaf_pem, ca_pem, key.serialize_pem())
+    }
+
+    #[test]
+    fn picks_the_signing_certificate_from_an_openssl_chain() {
+        let (leaf, ca, key) = issued_certificate();
+        let expected = XadesSigner::from_pem(&leaf, &key).unwrap().certificate_fingerprint();
+        // `openssl pkcs12 -nokeys` prints attributes before each certificate, in no fixed order.
+        for (first, second) in [(&leaf, &ca), (&ca, &leaf)] {
+            let chain = format!(
+                "Bag Attributes\n    localKeyID: A0 CE\nsubject=CN = a\n\nissuer=CN = b\n\n{first}Bag Attributes: <No Attributes>\nsubject=CN = c\n\n{second}"
+            );
+            let signer = XadesSigner::from_pem(&chain, &key).unwrap();
+            assert_eq!(signer.certificate_fingerprint(), expected);
+        }
+    }
+
+    #[test]
+    fn rejects_a_key_that_does_not_match_the_certificate() {
+        let (leaf, _, _) = issued_certificate();
+        let (_, _, other_key) = issued_certificate();
+        assert!(XadesSigner::from_pem(&leaf, &other_key).is_err(), "EC key of another certificate");
+        assert!(XadesSigner::from_pem(CERT, &other_key).is_err(), "RSA certificate with an EC key");
     }
 
     #[test]

@@ -15,7 +15,7 @@ use rand::Rng as _;
 use rsa::pkcs8::DecodePublicKey;
 use rsa::{Oaep, PublicKey};
 use sha2::{Digest, Sha256};
-use zeroize::{Zeroize, ZeroizeOnDrop};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::model::EncryptionInfo;
 use crate::{Error, Result};
@@ -99,6 +99,7 @@ impl SymmetricKey {
 
 /// Size and SHA-256 hash of a file, as required by many KSeF requests.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FileMetadata {
     /// SHA-256 digest, standard Base64.
     pub hash: String,
@@ -129,10 +130,7 @@ pub fn sha256_base64url(data: &[u8]) -> String {
 }
 
 /// Extracts the RSA public key from an X.509 certificate in DER form.
-///
-/// # Errors
-/// [`Error::Crypto`] if the certificate cannot be parsed or its key is not RSA.
-pub fn rsa_public_key_from_certificate(cert_der: &[u8]) -> Result<PublicKey> {
+pub(crate) fn rsa_public_key_from_certificate(cert_der: &[u8]) -> Result<PublicKey> {
     let cert = x509_cert::Certificate::from_der(cert_der)
         .map_err(|e| Error::Crypto(format!("invalid X.509 certificate: {e}")))?;
     let spki_der = cert
@@ -162,7 +160,7 @@ pub fn rsa_oaep_encrypt(cert_der: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {
 /// # Errors
 /// [`Error::Crypto`] on invalid certificate.
 pub fn encrypt_ksef_token(cert_der: &[u8], ksef_token: &str, timestamp_ms: i64) -> Result<String> {
-    let plaintext = format!("{ksef_token}|{timestamp_ms}");
+    let plaintext = Zeroizing::new(format!("{ksef_token}|{timestamp_ms}"));
     Ok(STANDARD.encode(rsa_oaep_encrypt(cert_der, plaintext.as_bytes())?))
 }
 

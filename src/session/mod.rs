@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::client::{Auth, KsefClient, PollingOptions, path_segment};
+use crate::client::{KsefClient, PollingOptions, path_segment};
 use crate::model::{InvoicingMode, StatusInfo, null_as_default};
 use crate::{Error, Result};
 
@@ -20,6 +20,7 @@ pub use online::{OnlineSession, SendInvoiceOptions};
 
 /// Session type filter for [`KsefClient::list_sessions`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum SessionType {
     /// Interactive session.
     Online,
@@ -29,6 +30,7 @@ pub enum SessionType {
 
 /// Session status filter for [`KsefClient::list_sessions`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum SessionStatusFilter {
     /// Still open or processing.
     InProgress,
@@ -43,6 +45,7 @@ pub enum SessionStatusFilter {
 /// One page of the UPO (large sessions produce several pages).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct UpoPage {
     /// UPO reference number.
     pub reference_number: String,
@@ -55,6 +58,7 @@ pub struct UpoPage {
 /// UPO of a session.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Upo {
     /// Pages.
     pub pages: Vec<UpoPage>,
@@ -63,6 +67,7 @@ pub struct Upo {
 /// Status of a session (`GET /sessions/{referenceNumber}`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct SessionStatus {
     /// Status. Online: `100` open, `170` closed, `200` processed, `4xx` errors.
     /// Batch: `100` started, `150` processing, `200` processed, `4xx` errors.
@@ -91,6 +96,7 @@ pub struct SessionStatus {
 /// Status of one invoice sent in a session.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct InvoiceStatusInfo {
     /// `100` accepted, `150` processing, `200` success, `4xx` rejected
     /// (`440` duplicate, `450` semantic error, ...).
@@ -114,6 +120,7 @@ impl InvoiceStatusInfo {
 /// An invoice sent in a session, with its processing status.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct SessionInvoice {
     /// Position in the session.
     pub ordinal_number: u32,
@@ -154,6 +161,7 @@ pub struct SessionInvoice {
 /// A page of session invoices.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct SessionInvoices {
     /// Pass back to get the next page.
     #[serde(default)]
@@ -186,6 +194,7 @@ pub struct SessionsQuery {
 /// One session in a listing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct SessionSummary {
     /// Session reference number.
     pub reference_number: String,
@@ -209,6 +218,7 @@ pub struct SessionSummary {
 /// A page of sessions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct SessionList {
     /// Pass back to get the next page.
     #[serde(default)]
@@ -363,7 +373,7 @@ impl KsefClient {
 
     /// Downloads a UPO from a pre-signed URL (e.g. [`UpoPage::download_url`]).
     pub async fn download_upo(&self, url: &str) -> Result<String> {
-        self.send_text(self.request_absolute(reqwest::Method::GET, url, Auth::None)).await
+        self.send_text(self.request_absolute(reqwest::Method::GET, url)).await
     }
 }
 

@@ -5,7 +5,7 @@ use jiff::civil::Date;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 
-use crate::client::{Auth, KsefClient, PollingOptions, path_segment};
+use crate::client::{KsefClient, PollingOptions, path_segment};
 use crate::crypto::{FileMetadata, SymmetricKey};
 use crate::model::{CompressionType, FormCode, InvoicingMode, SortOrder, StatusInfo};
 use crate::security::PublicKeyUsage;
@@ -27,6 +27,7 @@ pub enum SubjectType {
 
 /// Which date the [`DateRange`] filters on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum DateType {
     /// Issue date (`P_1`).
     Issue,
@@ -62,6 +63,7 @@ impl DateRange {
 
 /// Amount type for [`AmountFilter`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum AmountType {
     /// Gross.
     Brutto,
@@ -151,6 +153,7 @@ pub enum InvoiceType {
 /// Document family filter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[allow(clippy::upper_case_acronyms)]
+#[non_exhaustive]
 pub enum FormType {
     /// FA invoices.
     FA,
@@ -239,6 +242,7 @@ pub struct Page {
 /// Seller in invoice metadata.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct MetadataSeller {
     /// NIP.
     pub nip: String,
@@ -250,6 +254,7 @@ pub struct MetadataSeller {
 /// Buyer in invoice metadata.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct MetadataBuyer {
     /// Identifier.
     pub identifier: BuyerIdentifier,
@@ -261,6 +266,7 @@ pub struct MetadataBuyer {
 /// Identifier of a third party or authorised subject.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct SubjectIdentifier {
     /// Type (`Nip`, `InternalId`, `VatUe`, `Other`, `None`).
     #[serde(rename = "type")]
@@ -273,6 +279,7 @@ pub struct SubjectIdentifier {
 /// A third party (Podmiot3) in invoice metadata.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct MetadataThirdSubject {
     /// Identifier.
     pub identifier: SubjectIdentifier,
@@ -286,6 +293,7 @@ pub struct MetadataThirdSubject {
 /// The authorised subject in invoice metadata.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct MetadataAuthorizedSubject {
     /// NIP.
     pub nip: String,
@@ -299,6 +307,7 @@ pub struct MetadataAuthorizedSubject {
 /// Metadata of one invoice.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct InvoiceMetadata {
     /// KSeF number.
     pub ksef_number: String,
@@ -350,6 +359,7 @@ pub struct InvoiceMetadata {
 /// Result page of [`KsefClient::query_invoice_metadata`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct InvoiceMetadataPage {
     /// More pages are available.
     pub has_more: bool,
@@ -400,6 +410,7 @@ pub struct InvoiceExport {
 /// One downloadable part of an export package.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct InvoicePackagePart {
     /// Part number.
     pub ordinal_number: u32,
@@ -424,6 +435,7 @@ pub struct InvoicePackagePart {
 /// The export package description.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct InvoicePackage {
     /// Number of invoices.
     pub invoice_count: u64,
@@ -452,6 +464,7 @@ pub struct InvoicePackage {
 /// Status of an export.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct InvoiceExportStatus {
     /// `100` in progress, `200` done, `210` expired, `4xx`/`5xx` errors.
     pub status: StatusInfo,
@@ -535,7 +548,7 @@ impl KsefClient {
     pub async fn download_export_part(&self, part: &InvoicePackagePart, key: &SymmetricKey) -> Result<Vec<u8>> {
         let method = Method::from_bytes(part.method.as_bytes())
             .map_err(|_| Error::Integrity(format!("invalid download method `{}`", part.method)))?;
-        let encrypted = self.send_bytes(self.request_absolute(method, &part.url, Auth::None)).await?;
+        let encrypted = self.send_bytes(self.request_absolute(method, &part.url)).await?;
         let enc_meta = FileMetadata::of(&encrypted);
         if enc_meta.hash != part.encrypted_part_hash {
             return Err(Error::Integrity(format!("encrypted part {} hash mismatch", part.ordinal_number)));
@@ -552,7 +565,7 @@ impl KsefClient {
     pub async fn download_export(&self, package: &InvoicePackage, key: &SymmetricKey) -> Result<Vec<u8>> {
         let mut parts = package.parts.clone();
         parts.sort_by_key(|p| p.ordinal_number);
-        let mut archive = Vec::with_capacity(usize::try_from(package.size).unwrap_or(0));
+        let mut archive = Vec::new();
         for part in &parts {
             archive.extend(self.download_export_part(part, key).await?);
         }

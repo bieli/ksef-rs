@@ -68,6 +68,8 @@ pub mod tokens;
 /// Date and time types used in the API ([`jiff::Timestamp`], [`jiff::civil::Date`]),
 /// re-exported so you do not need a matching `jiff` dependency.
 pub use jiff;
+/// The HTTP client, re-exported for [`KsefClientBuilder::http_client`] and [`Error::Http`].
+pub use reqwest;
 
 pub use auth::{AuthTokens, SubjectIdentifierType, XadesSigner};
 pub use client::{KsefClient, KsefClientBuilder, PollingOptions, RetryPolicy};

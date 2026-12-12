@@ -1,21 +1,25 @@
 //! The [`KsefClient`]: configuration, HTTP plumbing, token storage, retries and polling.
 
 use std::future::Future;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
-use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue, RETRY_AFTER, USER_AGENT};
+use bytes::Bytes;
+use reqwest::header::{ACCEPT, CONTENT_TYPE, HeaderMap, HeaderValue, RETRY_AFTER, USER_AGENT};
 use reqwest::{Method, StatusCode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::auth::AuthTokens;
 use crate::environment::Environment;
-use crate::error::{ApiError, Error, Result};
-use crate::model::StatusInfo;
+use crate::error::{ApiError, Error, Result, truncate};
+use crate::model::{StatusInfo, TokenInfo};
 use crate::security::{PublicKeyCertificate, PublicKeyUsage};
 
 const DEFAULT_USER_AGENT: &str = concat!("ksef-rs/", env!("CARGO_PKG_VERSION"));
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+/// Enough for a 100 MB part on a slow (about 1.5 Mbit/s) link.
+const DEFAULT_TRANSFER_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// Retry behaviour for throttled (`429`) and temporarily unavailable (`503`) responses.
 #[derive(Debug, Clone)]
@@ -63,6 +67,7 @@ pub struct KsefClientBuilder {
     environment: Environment,
     http: Option<reqwest::Client>,
     timeout: Duration,
+    transfer_timeout: Option<Duration>,
     user_agent: String,
     retry: RetryPolicy,
     polling: PollingOptions,
@@ -72,18 +77,28 @@ pub struct KsefClientBuilder {
 
 impl KsefClientBuilder {
     /// Uses your own [`reqwest::Client`] (proxies, custom TLS, ...).
-    /// When set, [`Self::timeout`] and [`Self::user_agent`] apply only to the
-    /// headers this crate adds, not to the client itself.
+    /// Build it with the re-exported [`crate::reqwest`] to get a matching version.
+    ///
+    /// Your client's own timeouts then apply: [`Self::timeout`] is ignored, and
+    /// [`Self::transfer_timeout`] is used only if you set it explicitly.
     #[must_use]
     pub fn http_client(mut self, client: reqwest::Client) -> Self {
         self.http = Some(client);
         self
     }
 
-    /// Per-request timeout (default 60 s).
+    /// Timeout of a single API request (default 60 s).
     #[must_use]
     pub fn timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
+        self
+    }
+
+    /// Timeout of a single file transfer over a pre-signed URL: a batch part,
+    /// an export part or a UPO (default 10 min, as parts can reach 100 MB).
+    #[must_use]
+    pub fn transfer_timeout(mut self, timeout: Duration) -> Self {
+        self.transfer_timeout = Some(timeout);
         self
     }
 
@@ -126,18 +141,29 @@ impl KsefClientBuilder {
     /// Builds the client.
     ///
     /// # Errors
-    /// [`Error::Http`] if the underlying HTTP client cannot be created.
+    /// [`Error::Http`] if the underlying HTTP client cannot be created, and
+    /// [`Error::InvalidInput`] if the user agent is not a valid header value.
     pub fn build(self) -> Result<KsefClient> {
-        let http = match self.http {
-            Some(c) => c,
-            None => reqwest::Client::builder().timeout(self.timeout).use_rustls_tls().build()?,
+        let user_agent = HeaderValue::from_str(&self.user_agent)
+            .map_err(|_| Error::InvalidInput(format!("invalid user agent {:?}", self.user_agent)))?;
+        let (http, transfer_timeout) = match self.http {
+            Some(client) => (client, self.transfer_timeout),
+            None => (
+                reqwest::Client::builder()
+                    .timeout(self.timeout)
+                    .connect_timeout(CONNECT_TIMEOUT)
+                    .tls_backend_rustls()
+                    .build()?,
+                Some(self.transfer_timeout.unwrap_or(DEFAULT_TRANSFER_TIMEOUT)),
+            ),
         };
         Ok(KsefClient {
             inner: Arc::new(Inner {
                 api_base: self.environment.api_base_url(),
                 environment: self.environment,
                 http,
-                user_agent: self.user_agent,
+                transfer_timeout,
+                user_agent,
                 retry: self.retry,
                 polling: self.polling,
                 token_refresh_margin: self.token_refresh_margin,
@@ -182,7 +208,8 @@ pub(crate) struct Inner {
     environment: Environment,
     api_base: String,
     http: reqwest::Client,
-    user_agent: String,
+    transfer_timeout: Option<Duration>,
+    user_agent: HeaderValue,
     retry: RetryPolicy,
     polling: PollingOptions,
     token_refresh_margin: Duration,
@@ -209,8 +236,12 @@ pub(crate) struct Request<'a> {
     auth: Auth<'a>,
     query: Vec<(&'static str, String)>,
     headers: Vec<(String, String)>,
-    body: Option<(Vec<u8>, &'static str)>,
+    body: Option<(Bytes, &'static str)>,
     accept: &'static str,
+    /// Overrides the timeout of the HTTP client.
+    timeout: Option<Duration>,
+    /// The response carries credentials, so it must not end up in error messages.
+    secret_response: bool,
 }
 
 impl Request<'_> {
@@ -239,7 +270,7 @@ impl Request<'_> {
     }
 
     #[cfg_attr(not(feature = "batch"), allow(dead_code))]
-    pub(crate) fn bytes(mut self, body: Vec<u8>, content_type: &'static str) -> Self {
+    pub(crate) fn bytes(mut self, body: Bytes, content_type: &'static str) -> Self {
         self.body = Some((body, content_type));
         self
     }
@@ -254,17 +285,23 @@ impl Request<'_> {
     pub(crate) fn json<B: Serialize + ?Sized>(mut self, body: &B) -> Result<Self> {
         let bytes =
             serde_json::to_vec(body).map_err(|e| Error::InvalidInput(format!("cannot serialise request: {e}")))?;
-        self.body = Some((bytes, "application/json"));
+        self.body = Some((bytes.into(), "application/json"));
         Ok(self)
     }
 
     pub(crate) fn xml(mut self, body: String) -> Self {
-        self.body = Some((body.into_bytes(), "application/xml"));
+        self.body = Some((body.into(), "application/xml"));
         self
     }
 
     pub(crate) fn accept(mut self, accept: &'static str) -> Self {
         self.accept = accept;
+        self
+    }
+
+    /// Marks the response as containing credentials.
+    pub(crate) fn secret_response(mut self) -> Self {
+        self.secret_response = true;
         self
     }
 }
@@ -284,6 +321,7 @@ impl KsefClient {
             environment,
             http: None,
             timeout: Duration::from_secs(60),
+            transfer_timeout: None,
             user_agent: DEFAULT_USER_AGENT.to_owned(),
             retry: RetryPolicy::default(),
             polling: PollingOptions::default(),
@@ -307,13 +345,20 @@ impl KsefClient {
     /// Currently stored tokens, if any. Persist them (securely!) to resume
     /// later with [`KsefClientBuilder::tokens`] or [`Self::set_tokens`].
     pub fn tokens(&self) -> Option<AuthTokens> {
-        self.inner.tokens.read().map(|t| t.clone()).unwrap_or_default()
+        self.inner.tokens.read().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// Replaces the stored tokens.
     pub fn set_tokens(&self, tokens: Option<AuthTokens>) {
-        if let Ok(mut guard) = self.inner.tokens.write() {
-            *guard = tokens;
+        *self.inner.tokens.write().unwrap_or_else(PoisonError::into_inner) = tokens;
+    }
+
+    /// Stores a refreshed access token, unless the tokens were cleared or
+    /// replaced (logout, new login) while the refresh was in flight.
+    pub(crate) fn store_refreshed(&self, refresh_token: &TokenInfo, access_token: TokenInfo) {
+        let mut guard = self.inner.tokens.write().unwrap_or_else(PoisonError::into_inner);
+        if let Some(tokens) = guard.as_mut().filter(|t| t.refresh_token == *refresh_token) {
+            tokens.access_token = access_token;
         }
     }
 
@@ -344,6 +389,21 @@ impl KsefClient {
         Ok(self.refresh_access_token().await?.token)
     }
 
+    /// Replaces an access token that KSeF answered with `401`. Returns `false`
+    /// if that is not possible because there is no usable refresh token.
+    async fn replace_rejected_token(&self, rejected: &str) -> Result<bool> {
+        let _guard = self.inner.refresh_lock.lock().await;
+        let Some(tokens) = self.tokens() else { return Ok(false) };
+        if tokens.access_token.token != rejected {
+            return Ok(true); // another task refreshed it while we waited for the lock
+        }
+        if !tokens.refresh_token.is_valid_for(Duration::from_secs(5)) {
+            return Ok(false);
+        }
+        self.refresh_access_token().await?;
+        Ok(true)
+    }
+
     // ------------------------------------------------------------ public keys
 
     /// Returns the DER certificate and key id for `usage`, using a cache that
@@ -353,14 +413,12 @@ impl KsefClient {
             return Ok(found);
         }
         let fresh = self.public_key_certificates().await?;
-        if let Ok(mut cache) = self.inner.public_keys.write() {
-            *cache = Some(fresh);
-        }
+        *self.inner.public_keys.write().unwrap_or_else(PoisonError::into_inner) = Some(fresh);
         self.cached_certificate(usage).ok_or(Error::NoPublicKey(usage.as_str()))
     }
 
     fn cached_certificate(&self, usage: PublicKeyUsage) -> Option<(Vec<u8>, String)> {
-        let cache = self.inner.public_keys.read().ok()?;
+        let cache = self.inner.public_keys.read().unwrap_or_else(PoisonError::into_inner);
         let now = jiff::Timestamp::now();
         cache
             .as_ref()?
@@ -381,13 +439,25 @@ impl KsefClient {
             headers: Vec::new(),
             body: None,
             accept: "application/json",
+            timeout: None,
+            secret_response: false,
         }
     }
 
     /// A request to an absolute URL returned by KSeF (UPO, export parts, batch parts).
-    #[allow(clippy::unused_self)]
-    pub(crate) fn request_absolute<'a>(&self, method: Method, url: &str, auth: Auth<'a>) -> Request<'a> {
-        Request { method, url: url.to_owned(), auth, query: Vec::new(), headers: Vec::new(), body: None, accept: "*/*" }
+    /// Such URLs are pre-signed, so no token is sent.
+    pub(crate) fn request_absolute(&self, method: Method, url: &str) -> Request<'static> {
+        Request {
+            method,
+            url: url.to_owned(),
+            auth: Auth::None,
+            query: Vec::new(),
+            headers: Vec::new(),
+            body: None,
+            accept: "*/*",
+            timeout: self.inner.transfer_timeout,
+            secret_response: false,
+        }
     }
 
     pub(crate) fn get<'a>(&self, path: &str) -> Request<'a> {
@@ -403,9 +473,11 @@ impl KsefClient {
     }
 
     pub(crate) async fn send_json<T: DeserializeOwned>(&self, req: Request<'_>) -> Result<T> {
-        let resp = self.execute(req).await?;
-        let body = resp.text().await?;
-        serde_json::from_str(&body).map_err(|source| Error::Decode { source, body: body.chars().take(2048).collect() })
+        let secret = req.secret_response;
+        let body = self.execute(req).await?.text().await?;
+        serde_json::from_str(&body).map_err(|source| {
+            if secret { redacted_decode_error(&source) } else { Error::Decode { source, body: truncate(&body, 2048) } }
+        })
     }
 
     pub(crate) async fn send_text(&self, req: Request<'_>) -> Result<String> {
@@ -413,7 +485,7 @@ impl KsefClient {
     }
 
     pub(crate) async fn send_bytes(&self, req: Request<'_>) -> Result<Vec<u8>> {
-        Ok(self.execute(req).await?.bytes().await?.to_vec())
+        Ok(self.execute(req).await?.bytes().await?.into())
     }
 
     pub(crate) async fn send_empty(&self, req: Request<'_>) -> Result<()> {
@@ -440,7 +512,10 @@ impl KsefClient {
                 builder = builder.header(k.as_str(), v);
             }
             if let Some(t) = &token {
-                builder = builder.header(AUTHORIZATION, format!("Bearer {t}"));
+                builder = builder.bearer_auth(t);
+            }
+            if let Some(timeout) = req.timeout {
+                builder = builder.timeout(timeout);
             }
             if let Some((bytes, content_type)) = &req.body {
                 // Pre-signed upload URLs may dictate their own Content-Type.
@@ -450,7 +525,9 @@ impl KsefClient {
                 builder = builder.body(bytes.clone());
             }
 
-            tracing::debug!(method = %req.method, url = %req.url, attempt, "KSeF request");
+            // The query string of a pre-signed URL is a credential.
+            let url = req.url.split('?').next().unwrap_or_default();
+            tracing::debug!(method = %req.method, url, attempt, "KSeF request");
             let resp = builder.send().await?;
             let status = resp.status();
             if status.is_success() {
@@ -462,11 +539,13 @@ impl KsefClient {
             let error = ApiError::from_response(status.as_u16(), &body, retry_after);
             tracing::debug!(%status, error = %error, "KSeF error response");
 
-            if status == StatusCode::UNAUTHORIZED && matches!(req.auth, Auth::Access) && !refreshed_after_401 {
+            if status == StatusCode::UNAUTHORIZED
+                && matches!(req.auth, Auth::Access)
+                && !refreshed_after_401
+                && let Some(rejected) = &token
+            {
                 refreshed_after_401 = true;
-                if self.tokens().is_some_and(|t| t.refresh_token.is_valid_for(Duration::from_secs(5))) {
-                    let _guard = self.inner.refresh_lock.lock().await;
-                    self.refresh_access_token().await?;
+                if self.replace_rejected_token(rejected).await? {
                     continue;
                 }
             }
@@ -489,9 +568,7 @@ impl KsefClient {
     fn default_headers(&self, accept: &'static str) -> HeaderMap {
         let mut h = HeaderMap::new();
         h.insert(ACCEPT, HeaderValue::from_static(accept));
-        if let Ok(ua) = HeaderValue::from_str(&self.inner.user_agent) {
-            h.insert(USER_AGENT, ua);
-        }
+        h.insert(USER_AGENT, self.inner.user_agent.clone());
         // Ask for RFC 9457 Problem Details; ApiError parses both formats anyway.
         h.insert("X-Error-Format", HeaderValue::from_static("problem-details"));
         h
@@ -549,6 +626,13 @@ impl KsefClient {
             tokio::time::sleep(opts.interval).await;
         }
     }
+}
+
+/// A decode error without the body and without serde's message, which may quote
+/// values from it.
+fn redacted_decode_error(source: &serde_json::Error) -> Error {
+    let message = format!("{:?} error at line {} column {}", source.classify(), source.line(), source.column());
+    Error::Decode { source: serde::de::Error::custom(message), body: "<redacted: contains credentials>".into() }
 }
 
 fn parse_retry_after(headers: &HeaderMap) -> Option<Duration> {

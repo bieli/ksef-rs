@@ -814,3 +814,104 @@ async fn token_revoke_and_wait_active() {
     assert_eq!(t.status.code, ksef_rs::tokens::TokenStatus::Active);
     client.revoke_token("T-1").await.unwrap();
 }
+
+// ------------------------------------------------------------ robustness
+
+#[tokio::test]
+async fn concurrent_401_responses_trigger_a_single_refresh() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v2/rate-limits"))
+        .and(header("authorization", "Bearer access-1"))
+        .respond_with(ResponseTemplate::new(401).set_delay(Duration::from_millis(50)))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v2/auth/token/refresh"))
+        .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_millis(50)).set_body_json(
+            json!({"accessToken": {"token": "access-2", "validUntil": Timestamp::now() + SignedDuration::from_mins(15)}}),
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/v2/rate-limits"))
+        .and(header("authorization", "Bearer access-2"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(rate_limits_json()))
+        .mount(&server)
+        .await;
+
+    let client = client_for(&server);
+    client.set_tokens(Some(tokens(SignedDuration::from_mins(15))));
+    let (a, b, c) = tokio::join!(client.rate_limits(), client.rate_limits(), client.rate_limits());
+    a.unwrap();
+    b.unwrap();
+    c.unwrap();
+}
+
+#[tokio::test]
+async fn logout_during_a_refresh_is_not_undone() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v2/auth/token/refresh"))
+        .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_millis(200)).set_body_json(
+            json!({"accessToken": {"token": "access-2", "validUntil": Timestamp::now() + SignedDuration::from_mins(15)}}),
+        ))
+        .mount(&server)
+        .await;
+
+    let client = client_for(&server);
+    client.set_tokens(Some(tokens(SignedDuration::from_mins(15))));
+    let clear = async {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        client.set_tokens(None);
+    };
+    let (refreshed, ()) = tokio::join!(client.refresh_access_token(), clear);
+    refreshed.unwrap();
+    assert!(client.tokens().is_none(), "a late refresh must not resurrect cleared tokens");
+}
+
+#[tokio::test]
+async fn decode_errors_do_not_leak_credentials() {
+    let server = MockServer::start().await;
+    // Well-formed JSON of an unexpected shape: serde quotes the offending string in its message.
+    Mock::given(method("POST"))
+        .and(path("/v2/auth/token/refresh"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"accessToken": "super-secret-jwt"})))
+        .mount(&server)
+        .await;
+    let client = client_for(&server);
+    client.set_tokens(Some(tokens(SignedDuration::from_mins(15))));
+    let err = client.refresh_access_token().await.unwrap_err();
+    assert!(matches!(err, Error::Decode { .. }), "{err:?}");
+    assert!(!format!("{err} {err:?}").contains("super-secret-jwt"), "{err:?}");
+}
+
+#[tokio::test]
+async fn transport_errors_do_not_leak_pre_signed_urls() {
+    let client = KsefClient::new(Environment::Test).unwrap();
+    // Nothing listens on port 1, so this fails to connect.
+    let err = client.download_upo("http://127.0.0.1:1/upo/U-1?sig=super-secret-signature").await.unwrap_err();
+    assert!(matches!(err, Error::Http(_)), "{err:?}");
+    let shown = format!("{err} {err:?}");
+    assert!(!shown.contains("super-secret-signature"), "{shown}");
+    assert!(shown.contains("/upo/U-1"), "the path stays for diagnostics: {shown}");
+}
+
+#[tokio::test]
+async fn pre_signed_transfers_are_not_cut_off_by_the_api_timeout() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/blob"))
+        .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_millis(600)).set_body_string("<UPO/>"))
+        .mount(&server)
+        .await;
+    let client = KsefClient::builder(Environment::Test).timeout(Duration::from_millis(200)).build().unwrap();
+    assert_eq!(client.download_upo(&format!("{}/blob", server.uri())).await.unwrap(), "<UPO/>");
+}
+
+#[test]
+fn invalid_user_agent_is_reported() {
+    let err = KsefClient::builder(Environment::Test).user_agent("bad\nagent").build().unwrap_err();
+    assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+}

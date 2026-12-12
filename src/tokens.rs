@@ -99,6 +99,7 @@ pub struct GenerateTokenRequest {
 /// A newly generated token. **The secret is shown only once**: store it securely.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct GeneratedToken {
     /// Token reference number.
     pub reference_number: String,
@@ -118,6 +119,7 @@ impl std::fmt::Debug for GeneratedToken {
 /// An identifier with a coded type.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct CodedIdentifier {
     /// Identifier type (`Nip`, `Pesel`, `Fingerprint`, `InternalId`, ...).
     #[serde(rename = "type")]
@@ -129,6 +131,7 @@ pub struct CodedIdentifier {
 /// Reason a token failed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct TokenFailure {
     /// Code.
     pub code: String,
@@ -142,6 +145,7 @@ pub struct TokenFailure {
 /// Token details (`rev2` model).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct TokenInfoDetails {
     /// Reference number.
     pub reference_number: String,
@@ -187,6 +191,7 @@ pub struct TokensQuery {
 /// A page of tokens.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct TokenList {
     /// Pass back to get the next page.
     #[serde(default)]
@@ -204,7 +209,7 @@ impl KsefClient {
         if request.description.chars().count() > 256 {
             return Err(Error::InvalidInput("token description is limited to 256 characters".into()));
         }
-        self.send_json(self.post("/tokens/rev2").json(request)?).await
+        self.send_json(self.post("/tokens/rev2").json(request)?.secret_response()).await
     }
 
     /// `GET /tokens/rev2`: lists tokens of the current context.

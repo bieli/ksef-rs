@@ -11,8 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Initial release, targeting KSeF API 2.0 (verified against API 2.10.1 on PROD and 2.11.0 on TEST/DEMO).
 
 ### Added
-- `KsefClient`: async, `Send + Sync + Clone`, with retries on `429`/`503` that honour `Retry-After`, automatic access-token refresh and a cached MF public key.
-- Authentication with a KSeF token and with XAdES-BES (RSA / ECDSA P-256), status polling, token redeem and refresh, logout, and authentication-session management.
+- `KsefClient`: async, `Send + Sync + Clone`, with retries on `429`/`503` that honour `Retry-After`, automatic access-token refresh, a cached MF public key, and separate timeouts for API requests and file transfers.
+- Authentication with a KSeF token and with XAdES-BES (RSA / ECDSA P-256, certificate chains from `.p12` files), status polling, token redeem and refresh, logout, and authentication-session management.
 - Online and batch sessions with AES-256-CBC / RSA-OAEP encryption, statuses, failed-invoice lists and UPO download.
 - Invoice download by KSeF number, metadata queries, and encrypted exports with hash verification.
 - KSeF token management (`rev2` endpoints), common permission grants, rate and context limits.
