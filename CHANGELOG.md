@@ -6,7 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.1.0]
+## [1.0.0] - 2026-12-12
 
 Initial release, targeting KSeF API 2.0 (verified against API 2.10.1 on PROD and 2.11.0 on TEST/DEMO).
 

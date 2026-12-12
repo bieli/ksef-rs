@@ -1,6 +1,6 @@
 [package]
 name = "ksef-rs"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.89"
 description = "Async Rust client for KSeF 2.0 - the Polish National e-Invoice System (Krajowy System e-Faktur) run by the Ministry of Finance"

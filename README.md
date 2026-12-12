@@ -63,7 +63,7 @@ against the real KSeF TEST environment.
 
 ```toml
 [dependencies]
-ksef-rs = "0.1"
+ksef-rs = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
